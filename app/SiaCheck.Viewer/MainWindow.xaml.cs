@@ -92,6 +92,23 @@ public partial class MainWindow : FluentWindow, IShell
         return await box.ShowDialogAsync() == Wpf.Ui.Controls.MessageBoxResult.Primary;
     }
 
+    public async Task ShowMessageAsync(string title, string message)
+    {
+        // texte sélectionnable (copier une note, un chemin), défilant s'il est long
+        var text = new System.Windows.Controls.TextBox
+        {
+            Text = message, IsReadOnly = true, TextWrapping = TextWrapping.Wrap, BorderThickness = new Thickness(0),
+            Background = System.Windows.Media.Brushes.Transparent, MaxHeight = 460,
+            VerticalScrollBarVisibility = System.Windows.Controls.ScrollBarVisibility.Auto,
+        };
+        var dlg = new Wpf.Ui.Controls.MessageBox
+        {
+            Title = title, Content = text, CloseButtonText = "Fermer", Owner = this, MinWidth = 560, MaxWidth = 820,
+            IsPrimaryButtonEnabled = false, IsSecondaryButtonEnabled = false,
+        };
+        await dlg.ShowDialogAsync();
+    }
+
     public async Task<string[]?> AskAsync(string title, string message, IReadOnlyList<(string Label, string Value)> fields, string ok)
     {
         var panel = new StackPanel { MinWidth = 360 };
@@ -119,7 +136,8 @@ public partial class MainWindow : FluentWindow, IShell
     /// </summary>
     public async Task<MdpProject?> AskIdentityAsync(MdpProject initial, IdentityLists lists, IdentityMode mode, string ok)
     {
-        var form = new IdentityForm(initial, lists, idReadOnly: mode == IdentityMode.EditBase);
+        // Un ID HRS déjà porté par un MDP de la base relie ses tables : il ne change pas ; un ID manquant peut être ajouté
+        var form = new IdentityForm(initial, lists, idReadOnly: mode == IdentityMode.EditBase && initial.Id.Length > 0);
         var dlg = new Wpf.Ui.Controls.MessageBox
         {
             Title = "Identité du projet", Content = form.Grid, PrimaryButtonText = ok, CloseButtonText = "Annuler", Owner = this,
@@ -132,7 +150,7 @@ public partial class MainWindow : FluentWindow, IShell
             dlg.IsPrimaryButtonEnabled = mode switch
             {
                 IdentityMode.Base => forBase.Count == 0,
-                IdentityMode.Export => current.Id.Length > 0,
+                IdentityMode.Export => current.Name.Length > 0,
                 _ => true,
             };
         };
@@ -314,7 +332,11 @@ public partial class MainWindow : FluentWindow, IShell
         {
             Grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             Grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            _id = Add("ID projet HRS *", new System.Windows.Controls.TextBox { Text = initial.Id, IsReadOnly = idReadOnly });
+            _id = Add("ID projet HRS", new System.Windows.Controls.TextBox
+            {
+                Text = initial.Id, IsReadOnly = idReadOnly,
+                ToolTip = "Facultatif : le numéro de projet HRS, s'il existe. Le nom du projet est sa clé dans la base, sans doublon.",
+            });
             _nom = Add("Nom du projet *", new System.Windows.Controls.TextBox { Text = initial.Name });
             _typologie = Add("Typologie *", Liste(lists.Typologies, initial.Typologie, false));
             _canton = Add("Canton *", Liste(lists.Cantons, initial.Canton, false));
@@ -467,7 +489,7 @@ public partial class MainWindow : FluentWindow, IShell
 
         public void Refresh() => Changed?.Invoke();
 
-        public void Focus(bool typologie) => (typologie ? (FrameworkElement)_typologie : _id).Focus();
+        public void Focus(bool typologie) => (typologie ? (FrameworkElement)_typologie : _nom).Focus();
     }
 
     public void OpenFile(string path) => Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });

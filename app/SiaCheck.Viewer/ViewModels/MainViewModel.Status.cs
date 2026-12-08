@@ -15,6 +15,9 @@ public sealed class RecentItem(RecentProject project, ProjectStatus status, MdpP
     public GeneratedInfo? Generated { get; } = generated;
     /// <summary>Généré depuis un IFC : glyphe cube, état des espaces, Régénérer (clic droit), ouverture sur l'onglet Espaces.</summary>
     public bool IsIfc => Generated is not null;
+    /// <summary>Rangé dans Roadmap\Projets : créé depuis la roadmap, « Libérer dans la roadmap » au clic droit.</summary>
+    public bool FromRoadmap => Project.Path.Contains($"{System.IO.Path.DirectorySeparatorChar}Roadmap{System.IO.Path.DirectorySeparatorChar}Projets{System.IO.Path.DirectorySeparatorChar}",
+                                                     StringComparison.OrdinalIgnoreCase);
     public string SourceTooltip => IsIfc ? $"Généré depuis un IFC : {Generated!.Source}" : "Projet Treegram";
     /// <summary>Maquette dont le projet est tiré (infobulle de Régénérer).</summary>
     public string Source => Generated?.Source ?? "";
@@ -172,6 +175,12 @@ public sealed partial class MainViewModel
         Recents.Clear();
         // Projets générés inscrits parmi les récents par les versions 4.0 : retirés, ils sont lus dans leur dossier
         if (_settings.Recents.RemoveAll(r => GenerationReport.Exists(r.Path)) > 0) _settings.Save(_paths);
+        // Une génération depuis la roadmap (avant le 07.12.2026) faisait de Roadmap\Projets le dossier personnel : rétabli
+        if (_settings.GenerationFolder.Length > 0 && IsRoadmapProjects(_settings.GenerationFolder))
+        {
+            _settings.GenerationFolder = "";
+            _settings.Save(_paths);
+        }
         // Un dossier introuvable reste listé (signalé) : la fiche projet permet de le repointer
         var items = _settings.Recents
             .Select(r => new RecentItem(r, _registry.StatusOf(r.Path), _settings.FindMdpProject(r.Path), System.IO.Directory.Exists(r.Path)))

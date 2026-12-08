@@ -146,7 +146,10 @@ const marque = (nom, libelle, classe = "") =>
 function poserIcones(racine = document) {
   for (const e of racine.querySelectorAll("[data-icone]")) e.replaceChildren(icone(e.dataset.icone));
 }
-const nomProjet = (p) => `${p.id} · ${p.nom}`;
+// V8 : l'ID HRS est facultatif, le nom est la clé ; p.id reste la clé technique (ID ou nom).
+// Anciens benchmark.json sans infos.id_hrs : la clé numérique est l'ID HRS.
+const idHrs = (p) => p?.infos?.id_hrs ?? (/^\d+$/.test(String(p?.id ?? "")) ? String(p.id) : "");
+const nomProjet = (p) => (idHrs(p) ? `${idHrs(p)} · ${p.nom}` : p.nom);
 
 // ------------------------------------------------------------------ calculs
 
@@ -412,7 +415,7 @@ function cocherProches(id) {
 function correspond(p) {
   const q = norm(etat.recherche);
   if (!q) return true;
-  return [p.id, p.nom, p.infos?.commune, p.infos?.canton].some((v) => v != null && norm(v).includes(q));
+  return [idHrs(p), p.nom, p.infos?.commune, p.infos?.canton].some((v) => v != null && norm(v).includes(q));
 }
 
 // ------------------------------------------------------------------ forme des bâtiments (V5_PLAN, partie 5)
@@ -469,7 +472,7 @@ function dessinerVolets() {
                             : el("span", { class: "nom", text: p.nom, title: [p.nom, p.infos?.commune].filter(Boolean).join(" · ") });
     const label = el("label", { title: cb.disabled ? `${MAX_COMPAREES} maquettes au plus : retirez-en une` : "" }, cb,
       c ? pastille(c.couleur) : el("i", { class: "pastille-cmp vide", "aria-hidden": "true" }),
-      id === MIEN ? null : el("span", { class: "mono", text: p.id }), nom);
+      id === MIEN ? null : el("span", { class: "mono", text: idHrs(p) }), nom);
     const li = el("li", { class: c ? "choisie" : "" }, label);
     if (p.maquette) li.append(boutonCube(p));
     if (id !== MIEN && !p.fiable) li.append(marque("alerte", "Écarté : données incohérentes, hors des références, comparable pour mémoire"));
@@ -488,7 +491,7 @@ function dessinerVolets() {
   // Projets de référence : les fiables du pré-filtre, cochés sauf exclusion
   const fiables = fiablesSelection();
   const ordreFormes = formesBase();
-  const cleTri = { id: (p) => p.id, nom: (p) => p.nom, sp: (p) => -(p.totaux?.SP_HS ?? -1),
+  const cleTri = { id: (p) => idHrs(p).padStart(9, "0") || `~${p.nom}`, nom: (p) => p.nom, sp: (p) => -(p.totaux?.SP_HS ?? -1),
                    // forme : dans l'ordre de la liste, les projets à plusieurs bâtiments ensuite, sans forme à la fin
                    forme: (p) => { const f = Object.values(p.infos?.formes || {});
                                    return f.length === 1 ? ordreFormes.indexOf(f[0]) : f.length > 1 ? 900 : 999; },
@@ -496,7 +499,7 @@ function dessinerVolets() {
                    densite: (p) => -(p.identite?.log_ha ?? -1),
                    famille: (p) => { const fam = Object.keys(etat.data.formes_at || {}), f = p.identite?.famille;
                                      return f ? (fam.indexOf(f) + 1 || 90) * 100 + (etat.data.formes_at[f] || []).indexOf(p.identite.forme_at.split(" · ")[1]) : 9999; },
-                 }[etat.triReference] || ((p) => p.id);
+                 }[etat.triReference] || ((p) => idHrs(p).padStart(9, "0") || `~${p.nom}`);
   const triees = [...fiables].sort((a, b) => {
     const x = cleTri(a), y = cleTri(b);
     return typeof x === "number" ? x - y : String(x).localeCompare(String(y), "fr", { numeric: true });
@@ -516,7 +519,7 @@ function dessinerVolets() {
     return el("li", { class: cb.checked ? "" : "decoche" },
       el("label", { title: [nomProjet(p), p.infos?.commune, p.infos?.categorie, formeTexte(p), p.identite?.forme_at,
                             tr && `${F0.format(p.identite.log_ha)} log./ha (${tr})`].filter(Boolean).join(" · ") }, cb,
-        el("span", { class: "mono", text: p.id }), el("span", { class: "nom", text: p.nom })),
+        el("span", { class: "mono", text: idHrs(p) }), el("span", { class: "nom", text: p.nom })),
       c ? pastille(couleurDe(c), "Aussi comparée") : null,
       el("span", { class: "secondaire taille", text: sp ? `${F0.format(sp)} m²` : "" }),
       p.maquette ? boutonCube(p) : el("span", { class: "sans-cube", "aria-hidden": "true" }));
@@ -897,7 +900,7 @@ function dessinerProjetsSelection(tous, ref) {
                  : pleines ? null : boutonIcone("ajouter", "Ajouter aux maquettes comparées", () => basculerComparee(p.id), "petit");
     const tr = el("tr", { class: p.fiable ? "" : "ecarte", tabindex: "0",
                           title: c ? "Ne plus comparer ce projet" : pleines ? `${MAX_COMPAREES} maquettes comparées au plus` : "Ajouter aux maquettes comparées" },
-      el("td", {}, c ? pastille(couleurDe(c)) : null, el("span", { class: "mono", text: p.id }), ` ${p.nom}${p.fiable ? "" : " (écarté)"}`),
+      el("td", {}, c ? pastille(couleurDe(c)) : null, el("span", { class: "mono", text: idHrs(p) }), ` ${p.nom}${p.fiable ? "" : " (écarté)"}`),
       el("td", { text: p.infos?.categorie || "Non identifiée" }), el("td", { class: "mono", text: p.infos?.canton || "—" }),
       el("td", { text: valeur(kpi, p.kpis[kpi.id]?.valeur) }), el("td", { text: quartDe(p, ref) }),
       el("td", { class: "etat-ref" }, !p.fiable ? marque("alerte", "Écarté : hors des références")
@@ -1068,7 +1071,7 @@ function remplirEcartes() {
   d.querySelector("summary").textContent = `Écartés de la base (${ecartes.length})`;
   d.querySelector("ul").replaceChildren(...ecartes.map((p) => {
     const manque = p.controles.filter((c) => !c.ok).map((c) => c.detail ? `${c.label} (${c.detail})` : c.label).join("\n");
-    return el("li", { title: manque }, el("span", { class: "mono", text: p.id }), el("span", { class: "nom", text: p.nom }));
+    return el("li", { title: manque }, el("span", { class: "mono", text: idHrs(p) }), el("span", { class: "nom", text: p.nom }));
   }));
 }
 
@@ -1103,7 +1106,7 @@ function dessinerBase() {
     const horsRef = p.fiable && etat.exclus.has(p.id), c = etat.comparees.find((x) => x.id === p.id);
     const tr = el("tr", { class: p.fiable && !horsRef ? "" : "ecarte", tabindex: "0",
                           title: c ? "Comparée : cliquer pour la voir dans les Tendances" : "Ajouter aux maquettes comparées et ouvrir les Tendances" },
-      el("td", {}, c ? pastille(couleurDe(c)) : null, el("span", { class: "mono", text: p.id }),
+      el("td", {}, c ? pastille(couleurDe(c)) : null, el("span", { class: "mono", text: idHrs(p) }),
         ` ${p.nom}${!p.fiable ? " (écarté)" : horsRef ? " (décoché)" : ""}`),
       el("td", { class: "mono", text: p.infos.canton || "—" }),
       ...kpis.map((k) => celluleBase(k, p, base[k.id])));
@@ -1517,7 +1520,7 @@ function dessinerGroupeProgramme() {
     const cb = el("input", { type: "checkbox", "aria-label": `Projet de référence : ${nomProjet(p)}` });
     cb.checked = !etat.exclus.has(p.id);
     cb.addEventListener("change", () => { cb.checked ? etat.exclus.delete(p.id) : etat.exclus.add(p.id); majReference(); });
-    return el("li", {}, el("label", {}, cb, el("span", { class: "mono", text: p.id }), el("span", { class: "nom", text: p.nom })));
+    return el("li", {}, el("label", {}, cb, el("span", { class: "mono", text: idHrs(p) }), el("span", { class: "nom", text: p.nom })));
   }));
 }
 
@@ -1597,7 +1600,7 @@ const idCellule = (id) => (/^\d+$/.test(String(id)) ? Number(id) : String(id));
 const lignesXl = (texte, largeur, taille = 10) =>
   String(texte).split("\n").reduce((n, t) => n + Math.max(1, Math.ceil((t.length * taille) / (largeur * 11))), 0);
 /** Intitulé d'une maquette comparée. Sans ★ : la police de la charte ne l'a pas, Excel changerait de police pour tout l'intitulé. */
-const nomCompare = (m) => (m.id !== MIEN ? `${m.p.id} · ${m.p.nom}` : m.p.nom && m.p.nom !== "Mon projet" ? `Mon projet · ${m.p.nom}` : "Mon projet");
+const nomCompare = (m) => (m.id !== MIEN ? nomProjet(m.p) : m.p.nom && m.p.nom !== "Mon projet" ? `Mon projet · ${m.p.nom}` : "Mon projet");
 
 /** Une feuille en construction : lignes ajoutées une à une, bandeaux fusionnés. `ct` colonnes (130 caractères au
  *  plus) portent les textes longs : titre, lecture, légende. */
@@ -1760,7 +1763,7 @@ function classeurBenchmark() {
     const centre = { ...base, h: "center" }, nombre = { ...base, ...droite, format: "#,##0" };
     const texte = (v) => ({ v: v || "", s: { ...base, retour: true } });
     const lignes = Math.max(...[[p.nom, 30], [p.infos?.categorie, 40], [p.infos?.intervention, 23], [p.infos?.forme, 26], [p.infos?.commune, 18], [p.infos?.adresse, 26]].map(([t, l]) => lignesXl(t || "", l)));
-    r.ligne([{ v: idCellule(p.id), s: { ...centre, couleur: XL.gris } }, { v: nomRef(p), s: { ...base, gras: true, couleur: XL.noir, retour: true } },
+    r.ligne([{ v: idCellule(idHrs(p)), s: { ...centre, couleur: XL.gris } }, { v: nomRef(p), s: { ...base, gras: true, couleur: XL.noir, retour: true } },
       texte(p.infos?.categorie), texte(p.infos?.intervention), texte(p.infos?.forme), { v: p.infos?.canton || "", s: centre }, texte(p.infos?.commune), texte(p.infos?.adresse),
       { v: p.infos?.phase ?? "", s: centre }, ...SURFACES_REF.map(([c]) => ({ v: p.totaux?.[c], s: nombre })),
       { v: p.infos?.logements || null, s: nombre }, { v: p.totaux?.ETAGES_HS, s: centre }, { v: p.totaux?.TERRAIN ?? null, s: nombre },
@@ -1812,7 +1815,7 @@ function classeurBenchmark() {
     return v == null ? { ...absent, s: { ...absent.s, bordure } } : { v, s: { v: "center", ...droite, format: formatKpi(kpi), ...horsFourchette(kpi, v), bordure } };
   });
   for (const p of ref)
-    d.ligne([{ v: idCellule(p.id), s: { ...filet, h: "center", couleur: XL.gris } }, { v: nomRef(p), s: { ...filet, gras: true, couleur: XL.noir } }, ...valeurs(p)], 19);
+    d.ligne([{ v: idCellule(idHrs(p)), s: { ...filet, h: "center", couleur: XL.gris } }, { v: nomRef(p), s: { ...filet, gras: true, couleur: XL.noir } }, ...valeurs(p)], 19);
   const repere = (titre, lire, s, format) => d.ligne([{ s }, { v: titre, s }, ...kpis.map(({ kpi }, i) => {
     const c = stats.get(kpi.id), st = { ...s, bordure: { ...s.bordure, ...bordG(i) } };
     return c.n ? { v: lire(c), s: { ...st, ...droite, format: format || formatKpi(kpi) } } : { v: "—", s: { ...st, h: "center", couleur: XL.clair } };
@@ -1828,7 +1831,7 @@ function classeurBenchmark() {
     // même orange que les en-têtes des maquettes comparées de la feuille KPI
     d.bandeau("Maquettes comparées hors référence", { gras: true, taille: 10, couleur: XL.blanc, fond: XL.orange, v: "center", retrait: 1 }, 22, 0, d.nc - 1);
     for (const m of hors)
-      d.ligne([{ v: m.id === MIEN ? "★" : idCellule(m.p.id), s: { ...filet, h: "center", couleur: XL.gris } },
+      d.ligne([{ v: m.id === MIEN ? "★" : idCellule(idHrs(m.p)), s: { ...filet, h: "center", couleur: XL.gris } },
         { v: m.id === MIEN ? m.p.nom || "Mon projet" : m.p.nom, s: { ...filet, gras: true, couleur: XL.noir } }, ...valeurs(m.p)], 19);
   }
   legendeXl(d, [
@@ -2008,7 +2011,7 @@ function dessinerSpacematrix() {
     const g = svg("g", { class: "fo-point" + (dansRef ? "" : " hors-ref") });
     if (c) g.append(svg("circle", { cx: x(i.gsi), cy: y(i.fsi), r: 11, fill: "none", stroke: c.couleur, "stroke-width": 2.5 }));
     g.append(svg("circle", { class: dansRef ? `tranche-${t >= 0 ? t : "aucune"}` : "fo-creux", cx: x(i.gsi), cy: y(i.fsi), r: 6.5 }));
-    g.append(svg("text", { class: "fo-id", x: x(i.gsi) + 10, y: y(i.fsi) - 8 }, p.id));
+    g.append(svg("text", { class: "fo-id", x: x(i.gsi) + 10, y: y(i.fsi) - 8 }, idHrs(p) || p.nom.split(/\s+/)[0]));
     titre(g, [nomProjet(p), `GSI ${F2.format(i.gsi)} · FSI ${F2.format(i.fsi)}`, i.l != null && `L ${F1.format(i.l)} niveaux`,
               i.osr != null && `OSR ${F2.format(i.osr)}`, i.log_ha != null && `${F0.format(i.log_ha)} log./ha (${i.tranche})`,
               i.forme_at && `${i.forme_at}${i.forme_at_origine === "Proposé" ? " (proposée)" : ""}`,
@@ -2042,7 +2045,7 @@ function dessinerPlanche() {
   const sans = sel_.length - avec.length;
   const fam = Object.keys(etat.data.formes_at || {});
   const cle = { terrain: (p) => -(p.identite?.terrain ?? -1), densite: (p) => -(p.identite?.log_ha ?? -1),
-                famille: (p) => (fam.indexOf(p.identite?.famille) + 1 || 99), id: (p) => Number(p.id) || 0 }[document.getElementById("fo-tri").value]
+                famille: (p) => (fam.indexOf(p.identite?.famille) + 1 || 99), id: (p) => Number(idHrs(p)) || 0 }[document.getElementById("fo-tri").value]
     || ((p) => -(p.identite?.terrain ?? -1));
   avec.sort((a, b) => cle(a) - cle(b) || String(a.id).localeCompare(String(b.id), "fr", { numeric: true }));
   document.getElementById("fo-pl-compte").textContent = `${avec.length} projet${avec.length > 1 ? "s" : ""}`
@@ -2344,7 +2347,7 @@ function dessinerSimilaires() {
         el("b", { text: `${F0.format(100 * score)} %` }),
         el("span", { class: "ctx-jauge" }, el("i", { style: `width:${Math.max(2, 100 * score)}%` }))),
       el("div", { class: "ctx-ident" },
-        el("div", {}, el("span", { class: "secondaire", text: `${i + 1}. ` }), el("span", { class: "mono", text: p.id }), el("b", { text: ` ${p.nom}` })),
+        el("div", {}, el("span", { class: "secondaire", text: `${i + 1}. ` }), el("span", { class: "mono", text: idHrs(p) }), el("b", { text: ` ${p.nom}` })),
         el("div", { class: "secondaire", text: [p.infos?.commune, p.infos?.categorie, valSig(p, "site"),
           ius != null && `IUS ${F2.format(ius)}`, p.fiable ? null : "surfaces non fiables : hors référence"].filter(Boolean).join(" · ") })),
       el("div", { class: "ctx-puces" }, ...puces));
@@ -2428,7 +2431,7 @@ function ficheContexte(p, { mien = false } = {}) {
   const carte = el("article", { class: "ctx-fiche" + (mien ? " ctx-fiche-mien" : "") + (dansRef ? "" : " ecarte"), tabindex: mien ? "-1" : "0",
                                 title: mien ? "" : c ? "Comparée : cliquer pour la voir dans les Tendances" : "Ajouter aux maquettes comparées et ouvrir les Tendances" },
     el("header", {},
-      el("div", {}, c ? pastille(couleurDe(c)) : null, p.id ? el("span", { class: "mono", text: p.id }) : null, el("b", { text: ` ${p.nom}` }),
+      el("div", {}, c ? pastille(couleurDe(c)) : null, idHrs(p) ? el("span", { class: "mono", text: idHrs(p) }) : null, el("b", { text: ` ${p.nom}` }),
         el("div", { class: "secondaire", text: [p.infos?.commune, mien ? null : !p.fiable ? "écarté" : !dansRef ? "décoché" : null].filter(Boolean).join(" · ") })),
       site ? el("span", { class: "ctx-site", text: site.valeur }) : null),
     ...corps);

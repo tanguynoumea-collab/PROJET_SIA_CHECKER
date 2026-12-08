@@ -46,12 +46,15 @@ public sealed partial class MainViewModel
               .Select(d => Path.Combine(d, GenerationFolderName)).FirstOrDefault(Directory.Exists)
           ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), GenerationFolderName);
 
-    /// <summary>Projets générés : tout sous-dossier du dossier des projets générés qui a un rapport de génération.</summary>
+    /// <summary>
+    /// Projets générés : tout sous-dossier du dossier des projets générés qui a un rapport de génération, plus les
+    /// projets de la roadmap (Roadmap\Projets, partagé) que l'utilisateur a en cours ou a traités. Un projet libéré
+    /// quitte l'accueil (rien n'est supprimé) et y revient quand on le reprend.
+    /// </summary>
     private List<RecentItem> GeneratedProjects()
     {
         var items = new List<RecentItem>();
-        if (!Directory.Exists(GenerationFolder)) return items;
-        foreach (var dir in GeneratedDirs())
+        foreach (var dir in GeneratedDirs().Concat(MyRoadmapDirs()).Distinct(StringComparer.OrdinalIgnoreCase))
         {
             try
             {
@@ -65,9 +68,34 @@ public sealed partial class MainViewModel
         return items;
     }
 
-    private IEnumerable<string> GeneratedDirs() => Directory.Exists(GenerationFolder)
+    /// <summary>Dossier personnel des projets générés (jamais Roadmap\Projets, partagé : voir <see cref="MyRoadmapDirs"/>).</summary>
+    private IEnumerable<string> GeneratedDirs() => Directory.Exists(GenerationFolder) && !IsRoadmapProjects(GenerationFolder)
         ? Directory.EnumerateDirectories(GenerationFolder).Where(GenerationReport.Exists).Select(ProjectFolder.Normalize)
         : [];
+
+    /// <summary>Dossier des projets créés depuis la roadmap (SIA CHECKER\Roadmap\Projets), partagé par l'équipe.</summary>
+    private bool IsRoadmapProjects(string dir) =>
+        RoadmapFolderPath is { } f && ProjectFolder.Same(dir, new RoadmapStore(f).ProjectsDir);
+
+    /// <summary>Projets générés de la roadmap pris par l'utilisateur (en cours ou traités), lus dans le suivi partagé.</summary>
+    private List<string> MyRoadmapDirs()
+    {
+        if (RoadmapFolderPath is not { } folder) return [];
+        try
+        {
+            var store = new RoadmapStore(folder);
+            if (store.LoadInventory() is not { } inventory) return [];
+            return [.. store.LoadTracks(inventory.Projets.Select(p => p.Cle)).Values
+                .Where(s => s.Track.Etat is RoadmapStatus.InProgress or RoadmapStatus.Done
+                            && string.Equals(s.Track.PrisPar, _me.Id, StringComparison.OrdinalIgnoreCase))
+                .Select(s => store.ResolveProjectPath(s.Track.Projet))
+                .OfType<string>().Where(GenerationReport.Exists).Select(ProjectFolder.Normalize)];
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+        {
+            return [];
+        }
+    }
 
     /// <summary>Nouveau projet depuis une maquette IFC : la fiche est enregistrée, puis la génération et l'ouverture.</summary>
     private async Task CreateFromIfcAsync(ProjectSheet sheet)
@@ -75,7 +103,8 @@ public sealed partial class MainViewModel
         var outDir = sheet.OutDir ?? GenerationFolder;
         var project = CleanName(sheet.Identity.Name.Length > 0 ? sheet.Identity.Name : Path.GetFileNameWithoutExtension(sheet.Ifc!));
         if (sheet.Identity.Name.Length == 0) sheet.Identity.Name = project;
-        if (!ProjectFolder.Same(outDir, GenerationFolder)) _settings.GenerationFolder = outDir;
+        // le dossier choisi devient le dossier personnel des projets générés, sauf Roadmap\Projets (partagé)
+        if (!ProjectFolder.Same(outDir, GenerationFolder) && !IsRoadmapProjects(outDir)) _settings.GenerationFolder = outDir;
         _settings.SetMdpProject(Path.Combine(outDir, project), sheet.Identity);
         _settings.Save(_paths);
         await RunGenerationAsync(sheet.Ifc!, outDir, project);

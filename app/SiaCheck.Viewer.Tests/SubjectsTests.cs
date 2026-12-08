@@ -384,19 +384,16 @@ public class SubjectPointsTests
     }
 
     [Fact]
-    public async Task Missing_id_opens_the_sheet_and_is_remembered()
+    public async Task Export_without_id_keeps_the_folder_name()
     {
+        // V8 : l'ID HRS est facultatif, le nom suffit (le dossier à défaut) : la fiche ne s'ouvre pas
         using var tmp = new TempDir();
         var dir = TreegramFolder(tmp, "L OREE");
-        var shell = new FakeShell { SheetAnswer = s => s with { Identity = new MdpProject { Id = "1778", Name = "L'Orée" } } };
+        var shell = new FakeShell();
         var settings = new AppSettings { GenerationFolder = Path.Combine(tmp.Path, "generes") };
         var vm = new MainViewModel(shell, new AppPaths(tmp.Path, tmp.Path), settings, enginePath: null);
-        Assert.Equal("1778", (await vm.AskMdpProjectAsync(dir, "L OREE", IdentityMode.Export))!.Id);
-        Assert.Equal(("L OREE", 1), (shell.SheetShown!.Identity.Name, shell.SheetCount));   // nom proposé : le dossier
-        Assert.Equal("1778", settings.FindMdpProject(dir)!.Id);
-        shell.SheetAnswer = _ => null;
-        settings.SetMdpProject(dir, new MdpProject { Name = "x" });
-        Assert.Null(await vm.AskMdpProjectAsync(dir, "L OREE", IdentityMode.Export));       // fiche annulée : pas d'export
+        var hrs = await vm.AskMdpProjectAsync(dir, "L OREE", IdentityMode.Export);
+        Assert.Equal(("", "L OREE", 0), (hrs!.Id, hrs.Name, shell.SheetCount));
     }
 
     [Fact]

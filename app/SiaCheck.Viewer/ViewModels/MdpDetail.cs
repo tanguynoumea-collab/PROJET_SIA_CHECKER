@@ -19,7 +19,7 @@ public sealed class MdpDetail
     {
         Item = item;
         var p = item.Project;
-        Title = $"{p.Id} · {p.Name}";
+        Title = p.IdHrs.Length > 0 ? $"{p.IdHrs} · {p.Name}" : p.Name;
         File = p.File;
         IsReliable = p.Reliable;
         Status = p.Reliable
@@ -31,8 +31,8 @@ public sealed class MdpDetail
             new(label, value.Length > 0 ? value : "à renseigner", value.Length > 0, required, note);
         Identity =
         [
-            Field("ID projet HRS", p.Id, true, "Relie toutes les tables du MDP."),
-            Field("Nom du projet", p.Name, true, "Nom affiché dans le benchmark."),
+            Field("ID projet HRS", p.IdHrs, false, "Facultatif : le nom est la clé du projet dans la base."),
+            Field("Nom du projet", p.Name, true, "Clé du projet dans la base, sans doublon ; nom affiché dans le benchmark."),
             Field("Typologie", Info("categorie"), true, "Première sélection du benchmark : sans elle, le projet n'apparaît que dans « Toutes »."),
             Field("Canton", Info("canton"), true, "Deuxième sélection du benchmark."),
             Field("Type d'intervention", Info("intervention"), true, "Sélection du benchmark (neuf, rénovation…)."),

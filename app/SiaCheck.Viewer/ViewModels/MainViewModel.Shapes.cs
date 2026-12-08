@@ -32,7 +32,7 @@ public partial class MainViewModel
         _settings.Save(_paths);
 
         // projet déjà dans la base : son MDP fait foi pour le benchmark, la forme y est écrite aussi
-        var inBase = BaseProject(known.Id);
+        var inBase = BaseProject(known.Id, known.Name);
         if (inBase is not null && _engine is not null && HasBenchmarkFolder)
         {
             var r = await _engine.WriteMdpIdentityAsync(Path.Combine(BenchmarkFolder, inBase.File),

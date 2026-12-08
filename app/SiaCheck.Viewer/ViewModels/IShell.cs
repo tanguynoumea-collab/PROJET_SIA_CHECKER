@@ -14,6 +14,8 @@ public interface IShell
     void Notify(string message, bool isError = false);
     /// <summary>Question à deux réponses ; true = <paramref name="yes"/>.</summary>
     Task<bool> ConfirmAsync(string title, string message, string yes, string no);
+    /// <summary>Texte à lire (historique d'un projet…), avec un seul bouton « Fermer ».</summary>
+    Task ShowMessageAsync(string title, string message);
     /// <summary>Petit formulaire : un champ texte par libellé, prérempli ; null si l'utilisateur annule.</summary>
     Task<string[]?> AskAsync(string title, string message, IReadOnlyList<(string Label, string Value)> fields, string ok);
     /// <summary>Fiche « Identité du projet » (docs/DESIGN_PLAN.md, Évolution 3.4) ; null si annulée.</summary>

@@ -59,6 +59,8 @@ public sealed class AppSettings
     public List<RecentProject> Recents { get; set; } = [];
     /// <summary>Dossier des tableaux MDP de la base du benchmark ; vide tant qu'il n'a pas été choisi.</summary>
     public string BenchmarkFolder { get; set; } = "";
+    /// <summary>Dossier de la roadmap d'intégration (V8) ; vide : déduit du dossier de la base (SIA CHECKER\Roadmap).</summary>
+    public string RoadmapFolder { get; set; } = "";
     /// <summary>Dossier des projets générés depuis l'IFC (V4) ; vide : Documents\SIA Check - projets generes.</summary>
     public string GenerationFolder { get; set; } = "";
     /// <summary>Calque « Maquette IFC » d'un projet généré, retenu d'une ouverture à l'autre.</summary>

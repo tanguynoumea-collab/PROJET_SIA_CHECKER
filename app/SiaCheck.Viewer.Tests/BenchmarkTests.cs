@@ -123,6 +123,48 @@ public class BenchmarkTests
     }
 
     [Fact]
+    public void Project_key_follows_the_engine_when_the_id_is_optional()
+    {
+        // même règle que sia_check.benchmark.slug / _id (tests/test_benchmark.py)
+        Assert.Equal("l-oree-bat-a", BenchmarkBase.Slug("L'Orée  Bât. A"));
+        Assert.Equal("1778", BenchmarkBase.Key("1778.0", "MDP-Loree.xlsx"));
+        Assert.Equal("1467", BenchmarkBase.Key("", "MDP-1467.00_Batie.xlsx"));
+        Assert.Equal("l-oree-bat-a", BenchmarkBase.Key(null, "MDP-L'Orée Bât. A.xlsx"));
+        Assert.Equal("MDP-1778-L_Orée.xlsx", BenchmarkBase.FileName("1778", "L'Orée"));
+        Assert.Equal("MDP-Beta.xlsx", BenchmarkBase.FileName("", "Beta"));
+        Assert.Equal("MDP-_2024_Résidence.xlsx", BenchmarkBase.FileName(null, "2024 Résidence"));   // pas lu comme un ID
+        Assert.Equal("2024-residence", BenchmarkBase.Key(null, BenchmarkBase.FileName(null, "2024 Résidence")));
+    }
+
+    [Fact]
+    public void Base_project_is_found_by_id_then_by_name_and_names_stay_unique()
+    {
+        var data = new BenchmarkData { Projects =
+        [
+            new BenchmarkProject { Id = "1778", Name = "L'Orée", File = "MDP-1778-Loree.xlsx" },
+            new BenchmarkProject { Id = "beta", Name = "Beta", File = "MDP-Beta.xlsx",
+                                   Infos = new() { ["id_hrs"] = System.Text.Json.JsonDocument.Parse("null").RootElement } },
+        ] };
+        Assert.Equal("1778", data.Projects[0].IdHrs);                  // ancien benchmark.json : la clé numérique
+        Assert.Equal("", data.Projects[1].IdHrs);
+        Assert.Equal("MDP-1778-Loree.xlsx", BenchmarkBase.Find(data, "1778", "Autre nom")!.File);
+        Assert.Equal("MDP-Beta.xlsx", BenchmarkBase.Find(data, "", "BETA")!.File);
+        Assert.Equal("MDP-Beta.xlsx", BenchmarkBase.Find(data, "4321", "Beta")!.File);   // ID ajouté au projet sans ID
+        Assert.Null(BenchmarkBase.Find(data, "1800", "L'Orée"));         // même nom, autre ID : un autre projet
+        Assert.Null(BenchmarkBase.NameTaken(data, "Beta", data.Projects[1]));
+        Assert.Equal("MDP-Beta.xlsx", BenchmarkBase.NameTaken(data, "beta", data.Projects[0])!.File);
+        Assert.Equal("MDP-1778-Loree.xlsx", BenchmarkBase.NameTaken(data, "L Oree", null)!.File);
+    }
+
+    [Fact]
+    public void Id_is_optional_and_the_name_is_required()
+    {
+        Assert.Empty(ProjectIdentity.Missing(new MdpProject { Name = "Beta" }, forBase: false));
+        Assert.Equal(["nom du projet"], ProjectIdentity.Missing(new MdpProject { Id = "4321" }, forBase: false));
+        Assert.DoesNotContain("ID projet HRS", ProjectIdentity.Missing(new MdpProject(), forBase: true));
+    }
+
+    [Fact]
     public void Base_list_sorts_on_its_headers_and_opens_a_page()
     {
         using var tmp = new TempDir();

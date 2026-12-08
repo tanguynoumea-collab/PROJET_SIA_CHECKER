@@ -201,6 +201,26 @@ def test_dossier_et_json(tmp_path):
     assert data["typologies"][0]["chambres"] == 1 and data["typologies"][0]["n"] == 2
 
 
+def test_id_facultatif_cle_tiree_du_fichier(tmp_path):
+    """Sans ID HRS (04.12.2026), la clé vient du nom du fichier MDP ; l'ID HRS reste dans infos["id_hrs"]."""
+    sans = b.lire(mdp(tmp_path / "MDP-L'Orée Bât. A.xlsx", infos={"ID projet": None, "Nom Projet HRS": "L'Orée A"}))
+    assert sans.id == "l-oree-bat-a" and sans.nom == "L'Orée A" and sans.infos["id_hrs"] is None
+    avec = b.lire(mdp(tmp_path / "MDP-1778-Loree.xlsx", infos={"ID projet": None}))
+    assert avec.id == "1778" and avec.infos["id_hrs"] == "1778"              # numéro du fichier
+    saisi = b.lire(mdp(tmp_path / "MDP-Beta.xlsx", infos={"ID projet": 4321}))
+    assert saisi.id == "4321" and saisi.infos["id_hrs"] == "4321"            # InfosProjet prioritaire
+    assert b.slug("  Côte d'Azur — Tour C ") == "cote-d-azur-tour-c"
+
+
+def test_nom_en_double_signale(tmp_path):
+    mdp(tmp_path / "MDP-1-A.xlsx", infos={"ID projet": 1, "Nom Projet HRS": "Les Érables"})
+    mdp(tmp_path / "MDP-Erables.xlsx", infos={"ID projet": None, "Nom Projet HRS": "Les erables"})
+    mdp(tmp_path / "MDP-2-B.xlsx", infos={"ID projet": 2, "Nom Projet HRS": "Autre"})
+    projets, erreurs = b.lire_dossier(tmp_path)
+    assert {p.id for p in projets} == {"1", "erables", "2"}
+    assert len(erreurs) == 1 and "Nom en double" in erreurs[0] and "MDP-Erables.xlsx" in erreurs[0]
+
+
 def test_projet_json_sans_comparaison(projet):
     j = b.projet_json(projet)
     assert j["kpis"]["SUP/SP_HS"]["valeur"] == pytest.approx(650 / 800) and j["mix"] == {"1": 1, "3": 1}

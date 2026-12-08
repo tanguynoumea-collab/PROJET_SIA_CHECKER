@@ -15,7 +15,10 @@ public sealed class BenchmarkItem(BenchmarkProject p)
     public static readonly IReadOnlySet<string> Required = new HashSet<string> { "coherence", "plausible" };
 
     public BenchmarkProject Project { get; } = p;
+    /// <summary>Clé du projet dans la base (ID HRS, sinon tirée du nom du fichier) : relie la ligne à la page du projet.</summary>
     public string Id { get; } = p.Id;
+    /// <summary>ID projet HRS affiché, vide s'il n'y en a pas (facultatif depuis la V8).</summary>
+    public string IdHrs { get; } = p.IdHrs;
     /// <summary>Typologie (catégorie d'ouvrage) en libellé court ; « Non identifié » sans typologie.</summary>
     public string Typologie { get; } = ProjectIdentity.Short(p.Info("categorie"));
     public bool IsIdentified { get; } = !string.IsNullOrWhiteSpace(p.Info("categorie"));
@@ -162,16 +165,18 @@ public sealed partial class MainViewModel
 
     /// <summary>
     /// Maquettes 3D web de la base (docs/V5_PLAN.md, partie 2) : pour chaque projet de ce poste dont le MDP est dans la
-    /// base (même ID), la maquette MAQ-&lt;id&gt;.json.gz est écrite à côté si elle manque ou si l'analyse est plus récente.
+    /// base (même ID HRS, sinon même nom), la maquette MAQ-&lt;clé&gt;.json.gz est écrite à côté si elle manque ou si l'analyse est plus récente.
     /// Le nombre de maquettes écrites ; une maquette impossible à écrire n'empêche pas la lecture de la base.
     /// </summary>
     private async Task<int> SyncBaseModelsAsync()
     {
         if (!HasBenchmarkFolder || !Directory.Exists(BenchmarkFolder)) return 0;
         var folder = BenchmarkFolder;
+        // projet de la base de même ID HRS, sinon de même nom (V8 : l'ID est facultatif) ; la maquette porte sa clé
         var todo = _settings.MdpProjects
-            .Where(kv => !string.IsNullOrWhiteSpace(kv.Value.Id) && BenchmarkBase.FindById(folder, kv.Value.Id) is not null)
-            .Select(kv => (Analysis: _paths.AnalysisFile(kv.Key), Model: Path.Combine(folder, WebModel.FileName(kv.Value.Id)), kv.Value.Id))
+            .Select(kv => (kv.Key, Base: BenchmarkBase.Find(_benchmarkData, kv.Value.Id, kv.Value.Name)))
+            .Where(x => x.Base is not null)
+            .Select(x => (Analysis: _paths.AnalysisFile(x.Key), Model: Path.Combine(folder, WebModel.FileName(x.Base!.Id)), Id: x.Base!.Id))
             .Where(x => File.Exists(x.Analysis) &&
                         (!File.Exists(x.Model) || File.GetLastWriteTime(x.Model) < File.GetLastWriteTime(x.Analysis)))
             .ToList();
@@ -420,7 +425,7 @@ public sealed partial class MainViewModel
         var items = _benchmarkData.Projects.Select(p => new BenchmarkItem(p));
         Func<BenchmarkItem, IComparable> key = _baseSortKey switch
         {
-            "id" => i => Num(i.Id),
+            "id" => i => i.IdHrs.Length > 0 ? Num(i.IdHrs) : "\uffff" + i.Name,     // sans ID HRS en fin de liste
             "nom" => i => i.Name,
             "typologie" => i => i.IsIdentified ? i.Typologie : "\uffff",       // non identifiés en fin de liste
             "canton" => i => i.Canton == "—" ? "\uffff" : i.Canton,
@@ -428,7 +433,7 @@ public sealed partial class MainViewModel
         };
         var sorted = _baseSortDescending ? items.OrderByDescending(key, Comparer<IComparable>.Create(Compare))
                                          : items.OrderBy(key, Comparer<IComparable>.Create(Compare));
-        foreach (var i in sorted.ThenByDescending(i => i.IsReliable).ThenBy(i => Num(i.Id))) BenchmarkProjects.Add(i);
+        foreach (var i in sorted.ThenByDescending(i => i.IsReliable).ThenBy(i => Num(i.IdHrs))) BenchmarkProjects.Add(i);
         foreach (var h in new[] { nameof(SortArrowId), nameof(SortArrowName), nameof(SortArrowTypologie), nameof(SortArrowCanton), nameof(SortArrowData) })
             OnPropertyChanged(h);
     }
@@ -621,16 +626,26 @@ public sealed partial class MainViewModel
             if (onValidation) NotAdded("l'identité du projet est incomplète.");
             return false;
         }
-        var existing = BenchmarkBase.FindById(BenchmarkFolder, hrs.Id);
+        // MDP du même projet déjà dans la base : même ID HRS, sinon même nom (V8 : le nom est la clé, l'ID facultatif)
+        var same = BenchmarkBase.Find(_benchmarkData, hrs.Id, hrs.Name);
+        if (BenchmarkBase.NameTaken(_benchmarkData, hrs.Name, same) is { } homonym)
+        {
+            NotAdded($"le nom « {hrs.Name} » est déjà celui de {homonym.File}" +
+                     (homonym.IdHrs.Length > 0 ? $" (ID {homonym.IdHrs})" : "") + ". Renommez ce projet dans sa fiche projet.");
+            return false;
+        }
+        var fresh = Path.Combine(BenchmarkFolder, BenchmarkBase.FileName(hrs.Id, hrs.Name));
+        var existing = same is not null ? Path.Combine(BenchmarkFolder, same.File)
+                       : (hrs.Id.Length > 0 ? BenchmarkBase.FindById(BenchmarkFolder, hrs.Id) : null) ?? (File.Exists(fresh) ? fresh : null);
         // Republier : remplacer son propre MDP est le but, pas de question
         if (existing is not null && !republish && !await _shell.ConfirmAsync($"Remplacer {Path.GetFileName(existing)} ?",
-                $"La base contient déjà un MDP pour le projet {hrs.Id}. Il sera remplacé par celui de « {label} », " +
-                "exporté avec les surfaces corrigées.", "Remplacer", "Garder l'ancien"))
+                $"La base contient déjà un MDP pour « {same?.Name ?? hrs.Name} »" + (hrs.Id.Length > 0 ? $" (ID {hrs.Id})" : "") +
+                $". Il sera remplacé par celui de « {label} », exporté avec les surfaces corrigées.", "Remplacer", "Garder l'ancien"))
         {
             if (onValidation) _shell.Notify($"{done}le MDP déjà dans la base est gardé.");
             return false;
         }
-        var path = existing ?? Path.Combine(BenchmarkFolder, $"MDP-{hrs.Id}-{AiReviewFiles.Prefix(hrs.Name)}.xlsx");
+        var path = existing ?? fresh;
         IsBenchmarkLoading = true;
         BenchmarkActivity = $"Export du MDP de « {label} » dans la base…";
         EngineRun r;
@@ -655,8 +670,11 @@ public sealed partial class MainViewModel
             return false;
         }
         // Maquette 3D web à côté du MDP, depuis la dernière analyse (sans elle, le dashboard n'a pas de vue 3D du projet)
-        var model = Path.Combine(BenchmarkFolder, WebModel.FileName(hrs.Id));
-        if (File.Exists(_paths.AnalysisFile(projectDir)) && !await Task.Run(() => TryWriteModel(_paths.AnalysisFile(projectDir), model, hrs.Id)))
+        // nommée par la clé du MDP (ID HRS, sinon son nom de fichier) ; un ID ajouté change la clé : ses fichiers suivent
+        var key = BenchmarkBase.Key(hrs.Id, Path.GetFileName(path));
+        if (same is not null && same.Id != key) RenameKeyFiles(BenchmarkFolder, same.Id, key);
+        var model = Path.Combine(BenchmarkFolder, WebModel.FileName(key));
+        if (File.Exists(_paths.AnalysisFile(projectDir)) && !await Task.Run(() => TryWriteModel(_paths.AnalysisFile(projectDir), model, key)))
             _shell.Notify($"Maquette 3D de « {label} » non écrite dans la base : la vue 3D du dashboard manquera.", isError: true);
         _shell.Notify(republish ? $"« {label} » republié dans la base : {Path.GetFileName(path)}."
                       : $"{(onValidation ? done + "et ajouté" : $"« {label} » ajouté")} à la base : {Path.GetFileName(path)}.");
@@ -668,18 +686,34 @@ public sealed partial class MainViewModel
             if (ProjectDir is not null && ProjectFolder.Same(ProjectDir, projectDir)) ShowProjectStatus(record);
             FillRecents();
         }
+        MarkRoadmapDone(projectDir);           // projet créé depuis la roadmap : il y passe « Traité »
         await RefreshBenchmarkAsync();
         return true;
     }
 
-    private BenchmarkProject? BaseProject(string id) =>
-        string.IsNullOrWhiteSpace(id) ? null : _benchmarkData?.Projects.FirstOrDefault(p => p.Id == id.Trim());
+    /// <summary>Projet de la base d'une identité : même ID HRS, sinon même nom.</summary>
+    private BenchmarkProject? BaseProject(string? id, string? name) => BenchmarkBase.Find(_benchmarkData, id, name);
+
+    /// <summary>
+    /// La clé d'un MDP a changé (ID HRS ajouté) : sa maquette et ses données SIG prennent la nouvelle, pour que le
+    /// dashboard les retrouve sans tout refaire. Une cible déjà présente est gardée ; un échec n'empêche rien.
+    /// </summary>
+    private static void RenameKeyFiles(string folder, string oldKey, string newKey)
+    {
+        foreach (var (from, to) in new[] { (WebModel.FileName(oldKey), WebModel.FileName(newKey)), ($"SIG-{oldKey}.json", $"SIG-{newKey}.json") })
+        {
+            var a = Path.Combine(folder, from);
+            var b = Path.Combine(folder, to);
+            try { if (File.Exists(a) && !File.Exists(b)) File.Move(a, b); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        }
+    }
 
     /// <summary>Complète les champs vides d'une identité avec ce que porte le MDP de la base.</summary>
     private static void FillFromBase(MdpProject id, BenchmarkProject p)
     {
         static string Clean(string? v) => v is null ? "" : v.EndsWith(".0") ? v[..^2] : v;     // 53.0 -> 53 (Excel)
-        if (id.Id.Length == 0) id.Id = p.Id;
+        if (id.Id.Length == 0) id.Id = p.IdHrs;
         if (id.Name.Length == 0) id.Name = p.Name;
         if (id.Canton.Length == 0) id.Canton = Clean(p.Info("canton"));
         if (id.Commune.Length == 0) id.Commune = Clean(p.Info("commune"));
@@ -695,7 +729,8 @@ public sealed partial class MainViewModel
 
     /// <summary>
     /// Identité d'un MDP déjà dans la base, complétée ou corrigée depuis l'accueil : écrite dans sa feuille InfosProjet
-    /// (le MDP fait foi), puis la base relue. L'ID ne change pas : il relie les tables du MDP.
+    /// (le MDP fait foi), puis la base relue. Un ID HRS déjà porté ne change pas (il relie les tables du MDP) ; un ID
+    /// manquant peut être ajouté. Le nom reste unique dans la base.
     /// </summary>
     [RelayCommand]
     private async Task EditBaseIdentityAsync(BenchmarkItem item)
@@ -705,7 +740,19 @@ public sealed partial class MainViewModel
         FillFromBase(initial, item.Project);
         var hrs = await _shell.AskIdentityAsync(initial, IdentityLists, IdentityMode.EditBase, "Enregistrer dans le MDP");
         if (hrs is null) return;
-        hrs.Id = initial.Id;
+        if (initial.Id.Length > 0) hrs.Id = initial.Id;
+        hrs.Id = BenchmarkBase.NormalizeId(hrs.Id);
+        if (BenchmarkBase.NameTaken(_benchmarkData, hrs.Name, item.Project) is { } homonym)
+        {
+            _shell.Notify($"Identité non enregistrée : le nom « {hrs.Name} » est déjà celui de {homonym.File}. Choisissez un autre nom.", isError: true);
+            return;
+        }
+        if (initial.Id.Length == 0 && hrs.Id.Length > 0
+            && _benchmarkData?.Projects.FirstOrDefault(p => p.IdHrs == hrs.Id && p.File != item.Project.File) is { } twin)
+        {
+            _shell.Notify($"Identité non enregistrée : l'ID {hrs.Id} est déjà celui de « {twin.Name} » ({twin.File}).", isError: true);
+            return;
+        }
         var path = Path.Combine(BenchmarkFolder, item.Project.File);
         IsBenchmarkLoading = true;
         BenchmarkActivity = $"Écriture de l'identité dans {item.Project.File}…";
@@ -729,6 +776,8 @@ public sealed partial class MainViewModel
             _shell.Notify(r.ErrorMessage ?? "Identité non écrite.", isError: true);
             return;
         }
+        // ID ajouté : la clé du MDP devient cet ID, sa maquette et ses données SIG suivent
+        if (initial.Id.Length == 0 && hrs.Id.Length > 0) RenameKeyFiles(BenchmarkFolder, item.Project.Id, BenchmarkBase.Key(hrs.Id, item.Project.File));
         _shell.Notify($"Identité de « {hrs.Name} » enregistrée dans {item.Project.File}.");
         if (hrs.Adresse.Length > 0) _addressWanted = true;
         await RefreshBenchmarkAsync();

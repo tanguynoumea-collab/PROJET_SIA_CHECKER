@@ -266,14 +266,29 @@ def en_location(infos: dict) -> bool:
     return bool(mode) and not _key(mode).startswith(VENTE)
 
 
-def _id(v, fichier: str) -> str:
+def slug(texte) -> str:
+    """Clé tirée d'un nom : sans accents, minuscules, mots reliés par des tirets (« L'Orée Bât. A » -> « l-oree-bat-a »).
+    Même règle que BenchmarkBase.Slug (app) : les deux doivent donner la même clé."""
+    s = unicodedata.normalize("NFKD", str(texte or ""))
+    s = "".join(c for c in s if not unicodedata.combining(c)).lower()
+    return re.sub(r"[^a-z0-9]+", "-", s).strip("-")
+
+
+def id_hrs(v, fichier: str) -> str | None:
+    """ID projet HRS (facultatif depuis le 04.12.2026) : InfosProjet « ID projet », sinon le numéro du fichier MDP-<id>."""
     if _empty(v):
         m = re.match(r"MDP-(\d+)", fichier)
-        return m.group(1) if m else Path(fichier).stem
+        return m.group(1) if m else None
     try:
         return str(int(float(v)))
     except ValueError:
         return str(v).strip()
+
+
+def _id(v, fichier: str) -> str:
+    """Clé du projet dans la base (benchmark.json, MAQ-<clé>, SIG-<clé>) : l'ID HRS, sinon le nom du fichier MDP
+    (« MDP-Beta.xlsx » -> « beta »). Tirée du fichier et non du nom saisi : elle ne bouge pas si le nom est corrigé."""
+    return id_hrs(v, fichier) or slug(re.sub(r"^MDP[-_ ]*", "", Path(fichier).stem)) or Path(fichier).stem
 
 
 def _canton(v) -> str | None:
@@ -581,7 +596,8 @@ def lire(path: Path) -> Projet:
         t["LOG"] = float(len(logements) or infos["logements"])
     # La typologie n'est jamais déduite des affectations (logique propre au logement) : absente, elle reste vide
     # et le projet est « non identifié » (V3_PLAN §9).
-    nom = infos.get("nom") or re.sub(r"^MDP-[\d.]+[-_ ]*", "", path.stem).replace("_", " ").strip()
+    nom = infos.get("nom") or re.sub(r"^MDP-[\d.]*[-_ ]*", "", path.stem).replace("_", " ").strip()
+    infos["id_hrs"] = id_hrs(infos.get("id"), path.name)
     return Projet(_id(infos.get("id"), path.name), str(nom), path.name, infos,
                   {k: v for k, v in t.items() if v is not None}, logements, _controles(t, infos, logements), etages)
 
@@ -598,6 +614,14 @@ def lire_dossier(dossier: Path) -> tuple[list[Projet], list[str]]:
             erreurs.append(str(ex))
             continue
         projets[p.id] = p
+    # Le nom est la clé côté utilisateur (04.12.2026) : deux projets ne doivent pas porter le même nom
+    par_nom: dict[str, list[Projet]] = {}
+    for p in projets.values():
+        par_nom.setdefault(slug(p.nom), []).append(p)
+    for groupe in par_nom.values():
+        if len(groupe) > 1:
+            fichiers = ", ".join(sorted(p.fichier for p in groupe))
+            erreurs.append(f"Nom en double « {groupe[0].nom} » ({fichiers}) : renommez l'un des projets dans sa fiche.")
     return sorted(projets.values(), key=lambda p: p.id), erreurs
 
 

@@ -19,9 +19,11 @@ dependencies = [
 [project.optional-dependencies]
 dev = ["pytest", "shapely"]
 revue = ["shapely"]
+roadmap = ["pymupdf"]
 
 [project.scripts]
 sia-check = "sia_check.cli:main"
+sia-check-roadmap = "sia_check.roadmap.pipeline:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

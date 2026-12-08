@@ -531,7 +531,7 @@ function panneauCarte() {
     cb.disabled = !p.fiable;
     cb.addEventListener("change", () => basculerReference(p.id, cb.checked));
     return el("li", {}, el("label", { title: p.fiable ? "" : "Écarté : hors des références" }, cb,
-      el("span", { class: "mono", text: p.id }), el("span", { class: "nom", text: p.nom })));
+      el("span", { class: "mono", text: idHrs(p) }), el("span", { class: "nom", text: p.nom })));
   }));
   document.getElementById("carte-sans-bloc").hidden = !sans.length;
   dessinerRayon();
@@ -720,7 +720,7 @@ function passeFiltresSig(p, sauf = null) {
   const f = sigModule.f;
   if (!p.sig) return false;
   if (f.fiables && !p.fiable) return false;
-  if (f.texte && ![p.id, p.nom, p.infos?.commune, p.infos?.adresse].some((v) => v != null && norm(v).includes(norm(f.texte)))) return false;
+  if (f.texte && ![idHrs(p), p.nom, p.infos?.commune, p.infos?.adresse].some((v) => v != null && norm(v).includes(norm(f.texte)))) return false;
   for (const c of CRITERES_SIG) {
     const voulus = f.choix[c.id];
     if (c.id === sauf || !voulus?.size) continue;
@@ -874,7 +874,7 @@ function ficheSig(p) {
   const carteFiche = el("article", { class: "ctx-fiche sig-fiche" + (choisi ? " choisie" : "") + (p.fiable ? "" : " ecarte"), id: `sig-fiche-${p.id}`, tabindex: "0",
                                      title: "Cliquer pour centrer la carte sur ce projet" },
     el("header", {},
-      el("div", {}, el("span", { class: "mono", text: p.id }), el("b", { text: ` ${p.nom}` }),
+      el("div", {}, el("span", { class: "mono", text: idHrs(p) }), el("b", { text: ` ${p.nom}` }),
         el("div", { class: "secondaire", text: [p.infos?.commune, p.infos?.canton, p.infos?.categorie, p.fiable ? null : "surfaces non fiables"].filter(Boolean).join(" · ") })),
       site ? el("span", { class: "ctx-site", text: site }) : null),
     el("dl", {},

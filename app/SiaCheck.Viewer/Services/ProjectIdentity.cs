@@ -6,11 +6,11 @@ namespace SiaCheck.Viewer.Services;
 /// <summary>Usage de la fiche « Identité du projet » : ce qui est obligatoire, ce qui est modifiable.</summary>
 public enum IdentityMode
 {
-    /// <summary>Export MDP de travail : seul l'ID est obligatoire.</summary>
+    /// <summary>Export MDP de travail : seul le nom est obligatoire (l'ID HRS est facultatif).</summary>
     Export,
     /// <summary>Ajouter à la base : tous les champs nécessaires au benchmark sont obligatoires.</summary>
     Base,
-    /// <summary>MDP déjà dans la base : l'ID (qui relie ses tables) ne change pas, rien n'est obligatoire.</summary>
+    /// <summary>MDP déjà dans la base : un ID HRS déjà porté ne change pas (il relie ses tables), un ID manquant peut être ajouté.</summary>
     EditBase,
 }
 
@@ -71,9 +71,12 @@ public static class ProjectIdentity
     public static IReadOnlyList<string> UserGroups { get; } = ["Admin", "Light"];
     public static string FullGroup => UserGroups[0];
 
-    /// <summary>Champs nécessaires pour entrer dans le benchmark (fiche marquée *).</summary>
+    /// <summary>
+    /// Champs nécessaires pour entrer dans le benchmark (fiche marquée *). Le nom est la clé du projet, sans doublon ;
+    /// l'ID HRS est facultatif (décision V8 du 04.12.2026). Le premier champ suffit pour un MDP de travail.
+    /// </summary>
     public static IReadOnlyList<(string Key, string Label)> RequiredForBase { get; } =
-        [(Id, "ID projet HRS"), (Nom, "nom du projet"), (Typologie, "typologie"), (Canton, "canton"), (Intervention, "type d'intervention")];
+        [(Nom, "nom du projet"), (Typologie, "typologie"), (Canton, "canton"), (Intervention, "type d'intervention")];
 
     public static List<string> Missing(MdpProject p, bool forBase)
     {

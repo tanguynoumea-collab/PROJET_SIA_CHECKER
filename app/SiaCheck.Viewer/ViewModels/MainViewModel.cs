@@ -64,7 +64,7 @@ public sealed partial class MainViewModel : ObservableObject
     public bool HasDocument => Document is not null;
     /// <summary>Espace de revue visible : un projet est ouvert et le dashboard n'est pas affiché par-dessus.</summary>
     public bool IsReviewing => HasDocument && !IsDashboard;
-    public bool IsHome => Document is null && !IsDashboard && BaseDetail is null;
+    public bool IsHome => Document is null && !IsDashboard && BaseDetail is null && !IsRoadmap;
     /// <summary>Nom de la fiche projet, sinon celui du dossier Treegram.</summary>
     public string ProjectName => Document is null ? ""
         : ProjectDir is not null && _settings.FindMdpProject(ProjectDir)?.Name is { Length: > 0 } n ? n : Document.Project;
@@ -132,21 +132,15 @@ public sealed partial class MainViewModel : ObservableObject
             return;
         }
         if (item is not RecentItem recent) return;
-        var id = recent.Identity?.Id?.Trim();
-        if (string.IsNullOrEmpty(id))
-        {
-            _shell.Notify($"« {recent.DisplayName} » n'a pas d'ID projet : complète sa fiche projet, puis ajoute-le à la base.", isError: true);
-            return;
-        }
         if (_benchmarkData is null)
         {
             _shell.Notify("La base du benchmark n'est pas encore lue : choisis son dossier dans la partie Benchmark de l'accueil.", isError: true);
             return;
         }
-        var project = _benchmarkData.Projects.FirstOrDefault(p => string.Equals(p.Id.Trim(), id, StringComparison.OrdinalIgnoreCase));
+        var project = BenchmarkBase.Find(_benchmarkData, recent.Identity?.Id, recent.Identity?.Name is { Length: > 0 } n ? n : recent.DisplayName);
         if (project is null)
         {
-            _shell.Notify($"Le projet {id} n'est pas dans la base : clic droit, Ajouter à la base (projet traité), pour voir sa carte d'identité.", isError: true);
+            _shell.Notify($"« {recent.DisplayName} » n'est pas dans la base : clic droit, Ajouter à la base (projet traité), pour voir sa carte d'identité.", isError: true);
             return;
         }
         ShowCard(project, recent.DisplayName);
@@ -160,7 +154,7 @@ public sealed partial class MainViewModel : ObservableObject
             _shell.Notify("La base n'a pas encore été relue avec la carte d'identité : clique sur Relire la base (partie Benchmark de l'accueil), puis réessaie.", isError: true);
             return;
         }
-        var subtitle = string.Join(" · ", new[] { $"ID {project.Id}", project.Info("commune"), project.Info("canton"), project.Info("categorie") }
+        var subtitle = string.Join(" · ", new[] { project.IdHrs.Length > 0 ? $"ID {project.IdHrs}" : null, project.Info("commune"), project.Info("canton"), project.Info("categorie") }
                                             .Where(s => !string.IsNullOrWhiteSpace(s)));
         _shell.ShowIdentityCard(project.Name.Length > 0 ? project.Name : fallbackName, subtitle, project.Card, CardActions(project));
     }
@@ -173,9 +167,9 @@ public sealed partial class MainViewModel : ObservableObject
     private IdentityCardActions CardActions(BenchmarkProject project)
     {
         if (_engine is null || !HasBenchmarkFolder) return new IdentityCardActions();
-        var id = project.Id;
+        // le fichier relie la carte à son MDP : la clé change si un ID HRS est ajouté
         var file = project.File;
-        IdentityCard? Current() => _benchmarkData?.Projects.FirstOrDefault(p => p.Id == id)?.Card;
+        IdentityCard? Current() => _benchmarkData?.Projects.FirstOrDefault(p => p.File == file)?.Card;
         return new IdentityCardActions
         {
             SaveAsync = async changes =>
@@ -211,7 +205,7 @@ public sealed partial class MainViewModel : ObservableObject
             },
             EditIdentityAsync = async () =>
             {
-                var item = BenchmarkProjects.FirstOrDefault(i => i.Id == id);
+                var item = BenchmarkProjects.FirstOrDefault(i => i.Project.File == file);
                 if (item is null) return null;
                 await EditBaseIdentityAsync(item);
                 return Current();
@@ -291,6 +285,13 @@ public sealed partial class MainViewModel : ObservableObject
         if (id.Length > 0 && others.FirstOrDefault(p => !Mine(p) && !ProjectFolder.Same(p, s.Folder)
                                                          && _settings.FindMdpProject(p)?.Id.Trim() == id) is { } twin)
             c = c with { IdWarning = $"L'ID {id} est aussi celui de « {DisplayName(twin)} »." };
+        // V8 : le nom est la clé du projet dans la base, sans doublon
+        var slug = BenchmarkBase.Slug(s.Identity.Name);
+        if (c.IdWarning is null && slug.Length > 0
+            && others.FirstOrDefault(p => !Mine(p) && !ProjectFolder.Same(p, s.Folder)
+                                          && BenchmarkBase.Slug(_settings.FindMdpProject(p)?.Name) == slug) is { } homonym)
+            c = c with { IdWarning = $"Le nom « {s.Identity.Name.Trim()} » est aussi celui de « {DisplayName(homonym)} » : " +
+                                     "deux projets ne peuvent pas porter le même nom dans la base." };
         return c;
     }
 
@@ -312,7 +313,7 @@ public sealed partial class MainViewModel : ObservableObject
             ? new MdpProject { Id = f.Id, Name = f.Name, Canton = f.Canton, Commune = f.Commune, Adresse = f.Adresse, Typologie = f.Typologie,
                                Intervention = f.Intervention, Phase = f.Phase, Forme = f.Forme, FormeOrigine = f.FormeOrigine }
             : new MdpProject { Name = folderName };
-        if (BaseProject(known.Id) is { } inBase) FillFromBase(known, inBase);
+        if (BaseProject(known.Id, known.Name.Length > 0 ? known.Name : folderName) is { } inBase) FillFromBase(known, inBase);
         if (known.Name.Length == 0) known.Name = folderName;
         // bâtiments du projet ouvert (sa dernière analyse), sinon ceux du MDP de la base : une forme par bâtiment
         if (ProjectDir is not null && ProjectFolder.Same(ProjectDir, path) && Document is { } doc)
@@ -489,7 +490,7 @@ public sealed partial class MainViewModel : ObservableObject
             template = _shell.PickOpenFile("Gabarit MDP (un MDP vierge ou déjà rempli : ses tableaux seront remplacés)", "Classeur Excel|*.xlsx");
             if (template is null) return;
         }
-        var path = _shell.PickSaveFile("Enregistrer le tableau MDP", $"MDP-{hrs.Id}-{AiReviewFiles.Prefix(hrs.Name)}.xlsx", "Classeur Excel|*.xlsx");
+        var path = _shell.PickSaveFile("Enregistrer le tableau MDP", BenchmarkBase.FileName(hrs.Id, hrs.Name), "Classeur Excel|*.xlsx");
         if (path is null) return;
         var identity = ProjectIdentity.WriteEngineFile(hrs, IdentityFile);
         await RunExportAsync(() => _engine.ExportMdpAsync(ProjectDir, path, template, hrs.Id, hrs.Name, CurrentEngineInputs(ProjectDir),
@@ -575,6 +576,7 @@ public sealed partial class MainViewModel : ObservableObject
         IsDashboard = false;
         FillRecents();
         if (IsBenchmarkStale) _ = RefreshBenchmarkAsync();
+        BackToRoadmap();                        // projet ouvert depuis la roadmap : retour à la roadmap
     }
 
     // ------------------------------------------------------------------ chargement

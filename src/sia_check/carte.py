@@ -36,7 +36,7 @@ MODES = {"A": "Automatique", "S": "Proposé puis confirmé", "M": "Saisie", "I":
 
 # (clé, donnée, bloc, type, unité, source, mode, extraction, statut)
 CHAMPS = [
-    ("id", "ID projet", 0, "Texte", "", "FICHE", "M", "InfosProjet « ID projet », sinon le numéro du fichier MDP-<id>", "existe"),
+    ("id", "ID projet", 0, "Texte", "", "FICHE", "M", "InfosProjet « ID projet », sinon le numéro du fichier MDP-<id> ; facultatif (le nom est la clé)", "existe"),
     ("identite", "Nom, adresse, commune, canton", 0, "Texte", "", "FICHE", "M", "InfosProjet ; canton normalisé en code (VD, GE…)", "existe"),
     ("position", "Position et sa précision", 0, "Point LV95", "m", "CALC", "A", "Géocodage local de l'adresse, sinon centre de la commune ; seule la position part sur le réseau", "existe"),
     ("categorie", "Catégorie d'ouvrage, type d'intervention", 0, "Liste", "", "FICHE", "M", "Listes déroulantes du gabarit MDP", "existe"),
@@ -564,7 +564,7 @@ def _valeurs(pj: dict, sig: dict | None, mes: dict | None) -> dict[str, tuple[st
     if (dp := densite_plan(s)) is not None or s.get("plan_parent"):
         put("plan_parent", s.get("plan_parent") or "Opération d'ensemble sans nom",
             [["Densité de l'opération", f"{_n(dp)} log./ha · tranche {tranche(dp)}"]] if dp is not None else [])
-    put("id", pj.get("id"))
+    put("id", (pj.get("infos") or {}).get("id_hrs"))      # l'ID HRS seulement : la clé tirée du nom n'en est pas un
     lieu = ", ".join(str(x) for x in (i.get("adresse"), i.get("commune")) if x)
     put("identite", " · ".join(str(x) for x in (pj.get("nom"), lieu, i.get("canton")) if x))
     if pj.get("position"):

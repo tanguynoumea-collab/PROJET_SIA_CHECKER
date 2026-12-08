@@ -1,8 +1,19 @@
 # Roadmap SIA Check
 
 Idées validées pour les prochaines versions, pas encore développées. Les versions livrées ont leur plan propre
-(docs/V2_PLAN.md à docs/V6_PLAN.md). La cible à long terme (outil de préconception du DEV) est en fin de fichier ;
+(docs/V2_PLAN.md à docs/V8_PLAN.md). La cible à long terme (outil de préconception du DEV) est en fin de fichier ;
 elle s'appuie sur la carte d'identité des projets, docs/CARTE_IDENTITE.md.
+
+## V8 — Roadmap d'intégration des projets (idée du 27.11.2026)
+
+> Publiée en 8.0.0 le 08.12.2026, voir docs/V8_PLAN.md ; ce qui reste est listé en V8.1 en fin de plan. Base migrée le 27.11.2026 dans `<bibliothèque partagée>\SIA CHECKER` ;
+> le 30.11.2026, l'ancienne base d'essai est rangée dans `SIA CHECKER\DEV` et la production repart de zéro.
+
+- **But :** faire entrer dans la base, à plusieurs en même temps, tous les projets qui ont une maquette exploitable.
+- **Repérage** des projets dans le SharePoint de calculation (« Offres A », « Offres B »), avec un
+  répertoire par projet dans `SIA CHECKER\Roadmap` : maquette et infos trouvées pour la carte d'identité.
+- **Module Roadmap** dans SIA Check : état de chaque projet (à traiter, en cours, traité), « En traitement par XX »
+  pour tous, assignation, type TREEGRAM ou IFC.
 
 ## V6 (idées du 17.11.2026)
 
@@ -136,14 +147,14 @@ hauteur maximale de la zone dépassée ».
 - **À trancher :** les listes d'implantation et de distribution (à caler sur a+t avec le DEV) ; où vivent les nouveaux
   champs (MDP InfosProjet ou fiche à part, comme SIG-<id>.json).
 
-### Étape 2 — Coûts et revenus (V8)
+### Étape 2 — Coûts et revenus (V9)
 
 - Import des coûts par CFC ou eBKP-H, actualisés par l'indice OFS des prix de la construction ; ratios CHF / m³ VB,
   CHF / m² SP, CHF / logement, comparables par forme et contexte.
 - États locatifs et prix de vente, version Admin seulement.
 - **Dépend de :** une collecte organisée avec le DEV et la réalisation (à lancer dès l'étape 1, c'est le plus long).
 
-### Étape 3 — Analyse de parcelle (V9)
+### Étape 3 — Analyse de parcelle (V10)
 
 - Saisie d'une adresse ou d'un EGRID → géométrie, forme, fronts sur rue, pente, voisins, extrait RDPPF, zone, type de
   site, desserte, bruit : la partie « contraintes » de la carte, pour une parcelle nue.
@@ -154,7 +165,7 @@ hauteur maximale de la zone dépassée ».
   performances. Prolonge l'onglet Contexte actuel (projets similaires à une adresse).
 - **À trancher :** le canton pilote ; la granularité des règles (le cas général d'abord, les exceptions ensuite).
 
-### Étape 4 — Esquisses d'implantation 2D (V10)
+### Étape 4 — Esquisses d'implantation 2D (V11)
 
 - Un générateur de variantes sur l'enveloppe constructible : barres, L, U, plots, îlot, avec épaisseurs et
   orientations tirées des projets de référence.
@@ -163,14 +174,14 @@ hauteur maximale de la zone dépassée ».
 - Algorithme déterministe pour générer et vérifier ; l'IA classe, explique et répond aux demandes (« plus compact »,
   « un jardin au sud »).
 
-### Étape 5 — Préprojet 3D et Revit (V11)
+### Étape 5 — Préprojet 3D et Revit (V12)
 
 - La variante retenue devient un volume par niveau, avec noyaux, cages et logements types, puis une maquette Revit
   (API Revit, comme les autres outils HRS) : niveaux, murs de façade, dalles, noyaux.
 - Plans, surfaces SIA 416 (relues par notre propre moteur : la boucle se referme sur SIA Check) et chiffrage par
   ratios.
 
-### Étape 6 — Assistant itératif (V12)
+### Étape 6 — Assistant itératif (V13)
 
 - Conversation avec l'IA sur le préprojet : chaque demande modifie les paramètres, le modèle est régénéré, puis le
   moteur de règles et les ratios sont recalculés avant de répondre.

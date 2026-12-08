@@ -57,9 +57,19 @@
                 <!-- Minage de données : tirer les surfaces d'un projet Treegram ou d'une maquette IFC -->
                 <DockPanel Grid.Column="0" Margin="{StaticResource HomeColumnLeft}">
                     <StackPanel DockPanel.Dock="Top">
-                        <TextBlock Style="{StaticResource TextSection}" Margin="0" Text="Minage de données" />
-                        <TextBlock Margin="0,4,0,0" Style="{StaticResource TextTitle}" TextWrapping="Wrap"
-                                   Text="Tirer les surfaces SIA d'un projet Treegram ou d'une maquette IFC." />
+                        <DockPanel>
+                            <!-- Module Roadmap (docs/V8_PLAN.md, partie 3) : les projets à intégrer, leur état et qui les traite -->
+                            <ui:Button DockPanel.Dock="Right" VerticalAlignment="Top" Margin="16,0,0,0" Appearance="Secondary"
+                                       Icon="{ui:SymbolIcon TaskListLtr20}" Content="Roadmap" Command="{Binding OpenRoadmapCommand}"
+                                       MinHeight="{StaticResource TargetSize}"
+                                       AutomationProperties.Name="Ouvrir la roadmap d'intégration"
+                                       ToolTip="Roadmap d'intégration : les projets repérés sur le serveur, leur état (BIM OK, Plan, Treegram…)&#x0a;et leur suivi partagé par l'équipe (à traiter, en cours par…, traité, écarté)." />
+                            <StackPanel>
+                                <TextBlock Style="{StaticResource TextSection}" Margin="0" Text="Minage de données" />
+                                <TextBlock Margin="0,4,0,0" Style="{StaticResource TextTitle}" TextWrapping="Wrap"
+                                           Text="Tirer les surfaces SIA d'un projet Treegram ou d'une maquette IFC." />
+                            </StackPanel>
+                        </DockPanel>
                         <ui:Button Margin="0,24,0,0" Appearance="Primary" Icon="{ui:SymbolIcon FolderAdd20}"
                                    Content="Nouveau projet…" Command="{Binding NewProjectCommand}"
                                    MinHeight="{StaticResource TargetSize}" ToolTip="Ctrl+N" />
@@ -138,8 +148,17 @@
                                                               CommandParameter="{Binding}">
                                                         <MenuItem.Icon><ui:SymbolIcon Symbol="Edit20" /></MenuItem.Icon>
                                                     </MenuItem>
+                                                    <MenuItem Header="Libérer dans la roadmap…"
+                                                              Visibility="{Binding FromRoadmap, Converter={StaticResource BoolToVisibility}}"
+                                                              Command="{Binding PlacementTarget.Tag.ReleaseFromHomeCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                                              CommandParameter="{Binding}"
+                                                              ToolTip="Le projet repasse « À traiter » dans la roadmap ; le travail fait est gardé, vous ou un collègue pourrez le reprendre">
+                                                        <MenuItem.Icon><ui:SymbolIcon Symbol="ArrowExportUp20" /></MenuItem.Icon>
+                                                    </MenuItem>
                                                     <Separator />
+                                                    <!-- Un projet de la roadmap est partagé : on le libère, on ne le supprime pas d'ici -->
                                                     <MenuItem Header="Supprimer de SIA Check…"
+                                                              Visibility="{Binding FromRoadmap, Converter={StaticResource HiddenWhen}}"
                                                               Command="{Binding PlacementTarget.Tag.DeleteRecentCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
                                                               CommandParameter="{Binding}">
                                                         <MenuItem.Icon><ui:SymbolIcon Symbol="Delete20" /></MenuItem.Icon>
@@ -399,7 +418,7 @@
                                                 <ColumnDefinition Width="56" />
                                                 <ColumnDefinition Width="Auto" SharedSizeGroup="BaseFingerprint" />
                                             </Grid.ColumnDefinitions>
-                                            <TextBlock Style="{StaticResource TextMono}" VerticalAlignment="Center" Text="{Binding Id}" />
+                                            <TextBlock Style="{StaticResource TextMono}" VerticalAlignment="Center" Text="{Binding IdHrs}" />
                                             <TextBlock Grid.Column="1" Margin="8,0" VerticalAlignment="Center" Style="{StaticResource TextBody}" Text="{Binding Name}" />
                                             <!-- Typologie : première dimension du benchmark ; « Non identifié » invite à cliquer -->
                                             <TextBlock Grid.Column="2" HorizontalAlignment="Center" VerticalAlignment="Center" Text="{Binding Typologie}">
@@ -553,6 +572,408 @@
                                Text="Les données se corrigent dans le MDP (Ouvrir le MDP), ou en réexportant le MDP depuis le projet de fiabilisation ; puis Recharger." />
                 </StackPanel>
             </ScrollViewer>
+        </Grid>
+
+        <!-- ================================================================ ROADMAP D'INTÉGRATION (docs/V8_PLAN.md, partie 3) -->
+        <Grid Grid.Row="1" Visibility="{Binding IsRoadmap, Converter={StaticResource BoolToVisibility}}">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+            <Grid.Resources>
+                <!-- Colonnes communes à l'en-tête et aux lignes -->
+                <Style x:Key="RoadmapCell" TargetType="TextBlock" BasedOn="{StaticResource TextCaption}">
+                    <Setter Property="HorizontalAlignment" Value="Center" />
+                    <Setter Property="VerticalAlignment" Value="Center" />
+                    <Setter Property="TextAlignment" Value="Center" />
+                    <Setter Property="TextWrapping" Value="Wrap" />
+                </Style>
+            </Grid.Resources>
+
+            <!-- Barre : retour, titre, mise à jour de l'inventaire, tableau Excel, dossier -->
+            <Border Background="{DynamicResource BrushSurface}" Padding="16,8">
+                <DockPanel>
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                        <ui:Button Appearance="Transparent" Icon="{ui:SymbolIcon ArrowClockwise20}" MinHeight="{StaticResource TargetSize}"
+                                   Command="{Binding RefreshRoadmapCommand}" ToolTip="Relire l'inventaire et le suivi de l'équipe (automatique toutes les 30 s)"
+                                   AutomationProperties.Name="Relire la roadmap" />
+                        <ui:Button Margin="4,0,0,0" Appearance="Transparent" Icon="{ui:SymbolIcon DocumentTable20}" Content="Tableau Excel"
+                                   MinHeight="{StaticResource TargetSize}" Command="{Binding OpenRoadmapTableCommand}"
+                                   ToolTip="Ouvrir le tableau roadmap (mêmes données, avec le détail des IFC et des plans vérifiés)" />
+                        <ui:Button Margin="4,0,0,0" Appearance="Transparent" Icon="{ui:SymbolIcon Calculator20}" Content="Recalculer"
+                                   MinHeight="{StaticResource TargetSize}" Command="{Binding UpdateRoadmapInventoryCommand}" CommandParameter="cache"
+                                   IsEnabled="{Binding IsRoadmapIdle}"
+                                   ToolTip="Recalculer l'inventaire depuis les lectures déjà faites, sans relire le serveur (après un changement des décisions de roadmap.json)" />
+                        <ui:Button Margin="4,0,0,0" Appearance="Secondary" Icon="{ui:SymbolIcon CloudArrowDown20}" Content="Mettre à jour l'inventaire"
+                                   MinHeight="{StaticResource TargetSize}" Command="{Binding UpdateRoadmapInventoryCommand}"
+                                   IsEnabled="{Binding IsRoadmapIdle}"
+                                   ToolTip="Relire le serveur, en lecture seule : nouveaux projets, nouvelles maquettes et nouveaux plans.&#x0a;Le suivi des projets n'est pas touché." />
+                        <ui:Button Margin="4,0,0,0" Appearance="Transparent" Icon="{ui:SymbolIcon FolderOpen20}" MinHeight="{StaticResource TargetSize}"
+                                   Command="{Binding ChooseRoadmapFolderCommand}" ToolTip="{Binding RoadmapFolderTooltip}"
+                                   AutomationProperties.Name="Changer le dossier de la roadmap" />
+                    </StackPanel>
+                    <ui:Button Appearance="Transparent" Icon="{ui:SymbolIcon ArrowLeft20}" Command="{Binding CloseRoadmapCommand}"
+                               ToolTip="Retour à l'accueil" AutomationProperties.Name="Retour"
+                               MinWidth="{StaticResource TargetSize}" MinHeight="{StaticResource TargetSize}" />
+                    <StackPanel Margin="8,0,0,0" VerticalAlignment="Center">
+                        <TextBlock Style="{StaticResource TextTitle}" Text="{Binding RoadmapTitle}" />
+                        <TextBlock Style="{StaticResource TextCaption}"><Run Text="{Binding RoadmapSummary, Mode=OneWay}" /><Run Text="  ·  " /><Run Text="{Binding RoadmapUser, Mode=OneWay}" /></TextBlock>
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+
+            <!-- Mise à jour en cours, erreur, avancement -->
+            <StackPanel Grid.Row="1" Margin="24,12,24,0">
+                <DockPanel Visibility="{Binding IsRoadmapUpdating, Converter={StaticResource BoolToVisibility}}" Margin="0,0,0,8">
+                    <ui:Button DockPanel.Dock="Right" Margin="12,0,0,0" Appearance="Transparent" Content="Arrêter"
+                               Command="{Binding CancelRoadmapUpdateCommand}" ToolTip="Arrêter : la prochaine mise à jour reprendra là où elle s'est arrêtée" />
+                    <StackPanel VerticalAlignment="Center">
+                        <ProgressBar Height="2" IsIndeterminate="True" />
+                        <TextBlock Margin="0,4,0,0" Style="{StaticResource TextCaption}" Text="{Binding RoadmapActivity}" />
+                    </StackPanel>
+                </DockPanel>
+                <Border Style="{StaticResource Banner}" BorderBrush="{DynamicResource BrushVerdictError}" Margin="0,0,0,8"
+                        Visibility="{Binding RoadmapError, Converter={StaticResource VisibleWhen}}">
+                    <TextBlock Style="{StaticResource TextBody}" TextWrapping="Wrap" Text="{Binding RoadmapError}" />
+                </Border>
+                <DockPanel Visibility="{Binding RoadmapItems.Count, Converter={StaticResource VisibleWhen}}">
+                    <TextBlock DockPanel.Dock="Left" VerticalAlignment="Center" Style="{StaticResource TextSection}" Margin="0,0,12,0" Text="Avancement" />
+                    <TextBlock DockPanel.Dock="Right" VerticalAlignment="Center" Margin="12,0,0,0" Style="{StaticResource TextCaption}" Text="{Binding RoadmapProgressText}" />
+                    <ProgressBar Height="6" VerticalAlignment="Center" Maximum="{Binding RoadmapTreatableCount}" Value="{Binding RoadmapDoneCount, Mode=OneWay}"
+                                 AutomationProperties.Name="Avancement de la roadmap" />
+                </DockPanel>
+            </StackPanel>
+
+            <!-- Filtres : texte, catégorie, suivi, origine, personne -->
+            <DockPanel Grid.Row="2" Margin="24,12,24,4" Visibility="{Binding RoadmapItems.Count, Converter={StaticResource VisibleWhen}}">
+                <TextBlock DockPanel.Dock="Right" VerticalAlignment="Center" Margin="12,0,0,0" Style="{StaticResource TextCaption}" Text="{Binding RoadmapShown}" />
+                <StackPanel Orientation="Horizontal">
+                    <ui:TextBox Width="260" PlaceholderText="Chercher (nom, dossier, code, remarques)" Icon="{ui:SymbolIcon Search20}"
+                                Text="{Binding RoadmapSearch, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Chercher un projet" />
+                    <ComboBox Margin="8,0,0,0" MinWidth="170" ItemsSource="{Binding RoadmapCategoryOptions}" DisplayMemberPath="Label" SelectedValuePath="Value"
+                              SelectedValue="{Binding RoadmapCategory}" AutomationProperties.Name="Filtrer par catégorie" />
+                    <ComboBox Margin="8,0,0,0" MinWidth="160" ItemsSource="{Binding RoadmapStatusOptions}" DisplayMemberPath="Label" SelectedValuePath="Value"
+                              SelectedValue="{Binding RoadmapSuivi}" AutomationProperties.Name="Filtrer par suivi" />
+                    <ComboBox Margin="8,0,0,0" MinWidth="170" ItemsSource="{Binding RoadmapOriginOptions}" DisplayMemberPath="Label" SelectedValuePath="Value"
+                              SelectedValue="{Binding RoadmapOrigin}" AutomationProperties.Name="Filtrer par origine" />
+                    <ComboBox Margin="8,0,0,0" MinWidth="150" ItemsSource="{Binding RoadmapPersonOptions}" DisplayMemberPath="Label" SelectedValuePath="Value"
+                              SelectedValue="{Binding RoadmapPerson}" AutomationProperties.Name="Filtrer par personne" />
+                </StackPanel>
+            </DockPanel>
+
+            <!-- Liste : en-tête fixe, puis les projets groupés par état roadmap ; chaque projet est une carte, survol et
+                 sélection marqués, pour distinguer les lignes d'un coup d'œil -->
+            <DockPanel Grid.Row="3" Margin="24,4,24,0" Visibility="{Binding RoadmapItems.Count, Converter={StaticResource VisibleWhen}}">
+                <DockPanel.Resources>
+                    <!-- Disponibilité IFC / plans / infos (décision du 07.12.2026) : un logo par colonne, dans sa couleur s'il est
+                         disponible, gris clair sinon ; ambre si partiel, contour orange si l'IFC ATTIC est à exporter. Le détail en infobulle -->
+                    <SolidColorBrush x:Key="RoadmapIfcBrush" Color="#2B6CB0" />
+                    <SolidColorBrush x:Key="RoadmapPlansBrush" Color="#D13438" />
+                    <SolidColorBrush x:Key="RoadmapInfosBrush" Color="#1E7F52" />
+                    <DataTemplate x:Key="RoadmapValue" DataType="vm:RoadmapValue">
+                        <Grid HorizontalAlignment="Center" VerticalAlignment="Center" Background="Transparent" ToolTip="{Binding Tooltip}"
+                              AutomationProperties.Name="{Binding Tooltip}">
+                            <ui:SymbolIcon x:Name="Logo" FontSize="26" Filled="True" Foreground="{DynamicResource BrushTextSecondary}" Opacity="0.25" />
+                            <!-- Partiel : petit avertissement en bas à droite du logo -->
+                            <ui:SymbolIcon x:Name="Badge" FontSize="13" Filled="True" Margin="0,0,-8,-4" HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                                           Symbol="Warning16" Foreground="{DynamicResource BrushVerdictWarning}" Visibility="Collapsed" />
+                        </Grid>
+                        <DataTemplate.Triggers>
+                            <DataTrigger Binding="{Binding Kind}" Value="ifc"><Setter TargetName="Logo" Property="Symbol" Value="Cube24" /></DataTrigger>
+                            <DataTrigger Binding="{Binding Kind}" Value="plans"><Setter TargetName="Logo" Property="Symbol" Value="DocumentPdf24" /></DataTrigger>
+                            <DataTrigger Binding="{Binding Kind}" Value="infos"><Setter TargetName="Logo" Property="Symbol" Value="ContactCard24" /></DataTrigger>
+                            <MultiDataTrigger>
+                                <MultiDataTrigger.Conditions><Condition Binding="{Binding Kind}" Value="ifc" /><Condition Binding="{Binding IsAvailable}" Value="True" /></MultiDataTrigger.Conditions>
+                                <Setter TargetName="Logo" Property="Foreground" Value="{StaticResource RoadmapIfcBrush}" />
+                                <Setter TargetName="Logo" Property="Opacity" Value="1" />
+                            </MultiDataTrigger>
+                            <MultiDataTrigger>
+                                <MultiDataTrigger.Conditions><Condition Binding="{Binding Kind}" Value="plans" /><Condition Binding="{Binding IsAvailable}" Value="True" /></MultiDataTrigger.Conditions>
+                                <Setter TargetName="Logo" Property="Foreground" Value="{StaticResource RoadmapPlansBrush}" />
+                                <Setter TargetName="Logo" Property="Opacity" Value="1" />
+                            </MultiDataTrigger>
+                            <MultiDataTrigger>
+                                <MultiDataTrigger.Conditions><Condition Binding="{Binding Kind}" Value="infos" /><Condition Binding="{Binding IsAvailable}" Value="True" /></MultiDataTrigger.Conditions>
+                                <Setter TargetName="Logo" Property="Foreground" Value="{StaticResource RoadmapInfosBrush}" />
+                                <Setter TargetName="Logo" Property="Opacity" Value="1" />
+                            </MultiDataTrigger>
+                            <DataTrigger Binding="{Binding Level}" Value="warn">
+                                <Setter TargetName="Logo" Property="Foreground" Value="{DynamicResource BrushVerdictWarning}" />
+                                <Setter TargetName="Logo" Property="Opacity" Value="0.75" />
+                                <Setter TargetName="Badge" Property="Visibility" Value="Visible" />
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding Level}" Value="todo">
+                                <Setter TargetName="Logo" Property="Filled" Value="False" />
+                                <Setter TargetName="Logo" Property="Foreground" Value="{DynamicResource BrushAccent}" />
+                                <Setter TargetName="Logo" Property="Opacity" Value="1" />
+                            </DataTrigger>
+                        </DataTemplate.Triggers>
+                    </DataTemplate>
+                </DockPanel.Resources>
+
+                <!-- En-tête : même grille que les cartes (bord 1 + marge intérieure 14) -->
+                <Border DockPanel.Dock="Top" Padding="15,8,15,8" BorderBrush="{DynamicResource BrushDivider}" BorderThickness="0,0,0,1">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" MinWidth="280" />
+                            <ColumnDefinition Width="140" />
+                            <ColumnDefinition Width="130" />
+                            <ColumnDefinition Width="100" />
+                            <ColumnDefinition Width="90" />
+                            <ColumnDefinition Width="190" />
+                            <ColumnDefinition Width="90" />
+                            <ColumnDefinition Width="210" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Style="{StaticResource TextSection}" Margin="0" Text="Projet" />
+                        <TextBlock Grid.Column="1" Style="{StaticResource TextSection}" Margin="0" HorizontalAlignment="Center" Text="Précision" />
+                        <TextBlock Grid.Column="2" Style="{StaticResource TextSection}" Margin="0" HorizontalAlignment="Center" Text="IFC" ToolTip="Maquette IFC&#x0a;Logo en couleur : disponible · ambre : partiel · contour orange : à exporter · gris clair : pas disponible" />
+                        <TextBlock Grid.Column="3" Style="{StaticResource TextSection}" Margin="0" HorizontalAlignment="Center" Text="Plans PDF" ToolTip="Plans PDF&#x0a;Logo en couleur : disponible · ambre : partiel · contour orange : à exporter · gris clair : pas disponible" />
+                        <TextBlock Grid.Column="4" Style="{StaticResource TextSection}" Margin="0" HorizontalAlignment="Center" Text="Infos" ToolTip="Infos de la carte d'identité&#x0a;Logo en couleur : disponible · ambre : partiel · contour orange : à exporter · gris clair : pas disponible" />
+                        <TextBlock Grid.Column="5" Style="{StaticResource TextSection}" Margin="0" HorizontalAlignment="Center" Text="Suivi" />
+                        <TextBlock Grid.Column="6" Style="{StaticResource TextSection}" Margin="0" HorizontalAlignment="Center" Text="Depuis" />
+                    </Grid>
+                </Border>
+
+                <ListBox ItemsSource="{Binding RoadmapView}" Background="Transparent" BorderThickness="0" Padding="0,4,0,16"
+                         HorizontalContentAlignment="Stretch" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                         VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.IsVirtualizingWhenGrouping="True"
+                         VirtualizingPanel.ScrollUnit="Pixel" AutomationProperties.Name="Projets de la roadmap">
+                    <!-- Conteneur nu : la carte du modèle porte le fond, le survol et la sélection -->
+                    <ListBox.ItemContainerStyle>
+                        <Style TargetType="ListBoxItem">
+                            <Setter Property="Margin" Value="0,0,0,6" />
+                            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+                            <Setter Property="Template">
+                                <Setter.Value>
+                                    <ControlTemplate TargetType="ListBoxItem">
+                                        <ContentPresenter />
+                                    </ControlTemplate>
+                                </Setter.Value>
+                            </Setter>
+                        </Style>
+                    </ListBox.ItemContainerStyle>
+
+                    <!-- Groupes : état roadmap, avec une barre de couleur et le nombre de projets affichés -->
+                    <ListBox.GroupStyle>
+                        <GroupStyle>
+                            <GroupStyle.HeaderTemplate>
+                                <DataTemplate>
+                                    <StackPanel Orientation="Horizontal" Margin="2,18,0,8">
+                                        <Border x:Name="Bar" Width="4" Height="20" CornerRadius="2" Background="{DynamicResource BrushTextSecondary}" VerticalAlignment="Center" />
+                                        <TextBlock Margin="10,0,0,0" VerticalAlignment="Center" Style="{StaticResource TextSubtitle}" Text="{Binding Name}" />
+                                        <Border Margin="10,0,0,0" VerticalAlignment="Center" CornerRadius="9" Padding="8,1"
+                                                Background="{DynamicResource BrushSurfaceRaised}">
+                                            <TextBlock Style="{StaticResource TextCaption}" Foreground="{DynamicResource BrushTextPrimary}" Text="{Binding ItemCount}" />
+                                        </Border>
+                                    </StackPanel>
+                                    <DataTemplate.Triggers>
+                                        <DataTrigger Binding="{Binding Name}" Value="Projet Treegram"><Setter TargetName="Bar" Property="Background" Value="{DynamicResource BrushAccent}" /></DataTrigger>
+                                        <DataTrigger Binding="{Binding Name}" Value="Projet BIM OK"><Setter TargetName="Bar" Property="Background" Value="{DynamicResource BrushStatusSeen}" /></DataTrigger>
+                                        <DataTrigger Binding="{Binding Name}" Value="Projet Plan"><Setter TargetName="Bar" Property="Background" Value="{DynamicResource BrushSiaSA}" /></DataTrigger>
+                                    </DataTemplate.Triggers>
+                                </DataTemplate>
+                            </GroupStyle.HeaderTemplate>
+                        </GroupStyle>
+                    </ListBox.GroupStyle>
+
+                    <ListBox.ItemTemplate>
+                        <DataTemplate DataType="vm:RoadmapItem">
+                            <!-- Carte du projet. Clic droit : toutes les actions ; le menu est hors de l'arbre visuel, les commandes passent par le Tag -->
+                            <Border x:Name="Card" Padding="14,10" CornerRadius="6" BorderThickness="1"
+                                    Background="{DynamicResource BrushSurface}" BorderBrush="{DynamicResource BrushDivider}"
+                                    Tag="{Binding DataContext, RelativeSource={RelativeSource AncestorType=Window}}">
+                                    <Border.ContextMenu>
+                                        <ContextMenu>
+                                            <MenuItem Header="{Binding StartLabel}" ToolTip="{Binding StartTooltip}"
+                                                      Command="{Binding PlacementTarget.Tag.StartRoadmapCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                                      CommandParameter="{Binding}" Visibility="{Binding ShowStart, Converter={StaticResource BoolToVisibility}}">
+                                                <MenuItem.Icon><ui:SymbolIcon Symbol="Play20" /></MenuItem.Icon>
+                                            </MenuItem>
+                                            <MenuItem Header="Créer le projet SIA Check…"
+                                                      ToolTip="Fiche projet préremplie : maquette IFC (l'IFC retenu, ou un IFC exporté) ou dossier Treegram ; le projet est rangé dans Roadmap\Projets"
+                                                      Command="{Binding PlacementTarget.Tag.CreateRoadmapProjectCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                                      CommandParameter="{Binding}">
+                                                <MenuItem.Icon><ui:SymbolIcon Symbol="FolderAdd20" /></MenuItem.Icon>
+                                            </MenuItem>
+                                            <Separator />
+                                            <MenuItem Header="Assigner à" ItemsSource="{Binding AssignChoices}">
+                                                <MenuItem.Icon><ui:SymbolIcon Symbol="PersonArrowRight20" /></MenuItem.Icon>
+                                                <MenuItem.ItemContainerStyle>
+                                                    <Style TargetType="MenuItem" BasedOn="{StaticResource {x:Type MenuItem}}">
+                                                        <Setter Property="Header" Value="{Binding Name}" />
+                                                        <Setter Property="IsChecked" Value="{Binding IsCurrent, Mode=OneWay}" />
+                                                        <Setter Property="Command" Value="{Binding PlacementTarget.Tag.AssignRoadmapCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
+                                                        <Setter Property="CommandParameter" Value="{Binding}" />
+                                                    </Style>
+                                                </MenuItem.ItemContainerStyle>
+                                            </MenuItem>
+                                            <MenuItem Header="Libérer…" ToolTip="Retour à « À traiter » : le projet déjà créé est gardé, quelqu'un pourra le reprendre"
+                                                      Command="{Binding PlacementTarget.Tag.ReleaseRoadmapCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                                      CommandParameter="{Binding}" Visibility="{Binding IsInProgress, Converter={StaticResource BoolToVisibility}}">
+                                                <MenuItem.Icon><ui:SymbolIcon Symbol="ArrowExportUp20" /></MenuItem.Icon>
+                                            </MenuItem>
+                                            <MenuItem Header="Rouvrir" ToolTip="Retour à « À traiter »"
+                                                      Command="{Binding PlacementTarget.Tag.ReopenRoadmapCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                                      CommandParameter="{Binding}" Visibility="{Binding CanReopen, Converter={StaticResource BoolToVisibility}}">
+                                                <MenuItem.Icon><ui:SymbolIcon Symbol="ArrowReset20" /></MenuItem.Icon>
+                                            </MenuItem>
+                                            <MenuItem Header="Marquer traité"
+                                                      Command="{Binding PlacementTarget.Tag.DoneRoadmapCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                                      CommandParameter="{Binding}" Visibility="{Binding IsDone, Converter={StaticResource HiddenWhen}}">
+                                                <MenuItem.Icon><ui:SymbolIcon Symbol="CheckmarkCircle20" /></MenuItem.Icon>
+                                            </MenuItem>
+                                            <MenuItem Header="Écarter…" ToolTip="Le projet ne sera pas traité (avec la raison)"
+                                                      Command="{Binding PlacementTarget.Tag.DiscardRoadmapCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                                      CommandParameter="{Binding}" Visibility="{Binding IsDiscarded, Converter={StaticResource HiddenWhen}}">
+                                                <MenuItem.Icon><ui:SymbolIcon Symbol="DismissCircle20" /></MenuItem.Icon>
+                                            </MenuItem>
+                                            <MenuItem Header="Historique…" ToolTip="Où en est le projet : qui l'a pris, libéré, repris, avec les notes laissées"
+                                                      Command="{Binding PlacementTarget.Tag.ShowRoadmapHistoryCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                                      CommandParameter="{Binding}">
+                                                <MenuItem.Icon><ui:SymbolIcon Symbol="History20" /></MenuItem.Icon>
+                                            </MenuItem>
+                                            <Separator />
+                                            <MenuItem Header="Ouvrir le dossier sur le serveur" ToolTip="{Binding Project.Chemin}"
+                                                      Command="{Binding PlacementTarget.Tag.OpenRoadmapServerFolderCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                                      CommandParameter="{Binding}" Visibility="{Binding HasServerFolder, Converter={StaticResource BoolToVisibility}}">
+                                                <MenuItem.Icon><ui:SymbolIcon Symbol="FolderOpen20" /></MenuItem.Icon>
+                                            </MenuItem>
+                                            <MenuItem Header="Ouvrir le dossier de l'affaire Easy-KUTCH" ToolTip="{Binding Project.Easykutch.Chemin}"
+                                                      Command="{Binding PlacementTarget.Tag.OpenRoadmapEasyKutchCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                                      CommandParameter="{Binding}" Visibility="{Binding HasEasyKutch, Converter={StaticResource BoolToVisibility}}">
+                                                <MenuItem.Icon><ui:SymbolIcon Symbol="Cube20" /></MenuItem.Icon>
+                                            </MenuItem>
+                                        </ContextMenu>
+                                    </Border.ContextMenu>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" MinWidth="280" />
+                                        <ColumnDefinition Width="140" />
+                                        <ColumnDefinition Width="130" />
+                                        <ColumnDefinition Width="100" />
+                                        <ColumnDefinition Width="90" />
+                                        <ColumnDefinition Width="190" />
+                                        <ColumnDefinition Width="90" />
+                                        <ColumnDefinition Width="210" />
+                                    </Grid.ColumnDefinitions>
+
+                                    <!-- Projet : nom en gras, puis origine et code en étiquettes, remarques en entier dans l'infobulle -->
+                                    <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                                        <TextBlock Style="{StaticResource TextBody}" FontFamily="{StaticResource FontUISemibold}" TextTrimming="CharacterEllipsis"
+                                                   Text="{Binding Name}" ToolTip="{Binding Project.Dossier}" />
+                                        <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
+                                            <Border CornerRadius="3" Padding="6,0" Margin="0,0,6,0" Background="{DynamicResource BrushBackground}" BorderBrush="{DynamicResource BrushDivider}" BorderThickness="1"
+                                                    Visibility="{Binding Project.Origine, Converter={StaticResource VisibleWhen}}" ToolTip="Dossier d'origine sur le serveur">
+                                                <TextBlock Style="{StaticResource TextCaption}" Text="{Binding Origin}" />
+                                            </Border>
+                                            <Border CornerRadius="3" Padding="6,0" Background="{DynamicResource BrushBackground}" BorderBrush="{DynamicResource BrushDivider}" BorderThickness="1"
+                                                    Visibility="{Binding Code, Converter={StaticResource VisibleWhen}}" ToolTip="Code affaire HRS">
+                                                <TextBlock Style="{StaticResource TextMono}" FontSize="{StaticResource FontSizeCaption}" Text="{Binding Code}" />
+                                            </Border>
+                                        </StackPanel>
+                                        <TextBlock Margin="0,4,0,0" Style="{StaticResource TextCaption}" Opacity="0.85" TextTrimming="CharacterEllipsis"
+                                                   Text="{Binding Remarks}" ToolTipService.ShowDuration="60000"
+                                                   Visibility="{Binding Remarks, Converter={StaticResource VisibleWhen}}">
+                                            <TextBlock.ToolTip>
+                                                <TextBlock MaxWidth="640" TextWrapping="Wrap"><Run Text="{Binding Remarks, Mode=OneWay}" /><LineBreak /><Run FontStyle="Italic" Text="{Binding Notes, Mode=OneWay}" /></TextBlock>
+                                            </TextBlock.ToolTip>
+                                        </TextBlock>
+                                    </StackPanel>
+
+                                    <!-- Précision de l'état : IFC ATTIC, IFC ATTIC à exporter, à compléter par les plans -->
+                                    <Border Grid.Column="1" HorizontalAlignment="Center" VerticalAlignment="Center" CornerRadius="9" Padding="10,2"
+                                            Background="{DynamicResource BrushSurfaceRaised}" ToolTip="{Binding Project.Etat}"
+                                            Visibility="{Binding CategoryDetail, Converter={StaticResource VisibleWhen}}">
+                                        <TextBlock Style="{StaticResource TextCaption}" Foreground="{DynamicResource BrushAccentText}" TextAlignment="Center"
+                                                   TextWrapping="Wrap" MaxWidth="120" Text="{Binding CategoryDetail}" />
+                                    </Border>
+
+                                    <ContentControl Grid.Column="2" Focusable="False" Content="{Binding IfcValue}" ContentTemplate="{StaticResource RoadmapValue}"
+                                                    ToolTip="{Binding Project.IfcRetenu.Chemin}" />
+                                    <ContentControl Grid.Column="3" Focusable="False" Content="{Binding PlansValue}" ContentTemplate="{StaticResource RoadmapValue}" />
+                                    <ContentControl Grid.Column="4" Focusable="False" Content="{Binding InfosValue}" ContentTemplate="{StaticResource RoadmapValue}" />
+
+                                    <!-- Suivi partagé : pastille d'état, qui ; historique en infobulle ; conflit OneDrive signalé -->
+                                    <StackPanel Grid.Column="5" HorizontalAlignment="Center" VerticalAlignment="Center" ToolTip="{Binding StatusTooltip}" Background="Transparent">
+                                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                                            <Border x:Name="StatusPill" CornerRadius="10" Padding="8,2" BorderThickness="1"
+                                                    BorderBrush="{DynamicResource BrushDivider}" Background="Transparent">
+                                                <StackPanel Orientation="Horizontal">
+                                                    <ui:SymbolIcon x:Name="StatusGlyph" FontSize="14" VerticalAlignment="Center" Symbol="Circle16"
+                                                                   Foreground="{DynamicResource BrushTextSecondary}" />
+                                                    <TextBlock x:Name="StatusText" Margin="5,0,0,0" VerticalAlignment="Center" Style="{StaticResource TextCaption}"
+                                                               Text="{Binding StatusLabel}" />
+                                                </StackPanel>
+                                            </Border>
+                                            <ui:SymbolIcon Margin="6,0,0,0" Symbol="Warning16" FontSize="14" Foreground="{DynamicResource BrushVerdictWarning}"
+                                                           VerticalAlignment="Center" Visibility="{Binding HasConflict, Converter={StaticResource BoolToVisibility}}" />
+                                        </StackPanel>
+                                        <TextBlock Margin="0,3,0,0" HorizontalAlignment="Center" MaxWidth="180" Style="{StaticResource TextCaption}"
+                                                   TextTrimming="CharacterEllipsis" Text="{Binding StatusDetail}"
+                                                   Visibility="{Binding StatusDetail, Converter={StaticResource VisibleWhen}}" />
+                                    </StackPanel>
+
+                                    <TextBlock Grid.Column="6" Style="{StaticResource RoadmapCell}" Text="{Binding Since}" />
+
+                                    <!-- Actions : historique, libérer (mon projet en cours), puis Démarrer / Continuer / Reprendre / Ouvrir -->
+                                    <StackPanel Grid.Column="7" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                        <ui:Button Appearance="Transparent" Padding="6" Icon="{ui:SymbolIcon History20}"
+                                                   ToolTip="Historique : qui l'a pris, libéré, repris, avec les notes laissées"
+                                                   Command="{Binding DataContext.ShowRoadmapHistoryCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                   CommandParameter="{Binding}" Visibility="{Binding HasHistory, Converter={StaticResource BoolToVisibility}}" />
+                                        <ui:Button Margin="2,0,0,0" Appearance="Transparent" Padding="6" Icon="{ui:SymbolIcon ArrowExportUp20}"
+                                                   ToolTip="Libérer : le projet repasse « À traiter », le travail déjà fait est gardé ; vous ou un collègue pourrez le reprendre"
+                                                   Command="{Binding DataContext.ReleaseRoadmapCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                   CommandParameter="{Binding}" Visibility="{Binding CanRelease, Converter={StaticResource BoolToVisibility}}" />
+                                        <ui:Button x:Name="StartButton" Margin="4,0,0,0" Appearance="Transparent"
+                                                   Content="{Binding StartLabel}" Icon="{ui:SymbolIcon Play20}" ToolTip="{Binding StartTooltip}"
+                                                   Command="{Binding DataContext.StartRoadmapCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                   CommandParameter="{Binding}" Visibility="{Binding ShowStart, Converter={StaticResource VisibleOrHidden}}" />
+                                    </StackPanel>
+                                </Grid>
+                            </Border>
+                            <DataTemplate.Triggers>
+                                <DataTrigger Binding="{Binding IsInProgress}" Value="True">
+                                    <Setter TargetName="StatusPill" Property="BorderBrush" Value="{DynamicResource BrushAccent}" />
+                                    <Setter TargetName="StatusGlyph" Property="Symbol" Value="Clock16" />
+                                    <Setter TargetName="StatusGlyph" Property="Foreground" Value="{DynamicResource BrushAccent}" />
+                                    <Setter TargetName="StatusText" Property="Foreground" Value="{DynamicResource BrushTextPrimary}" />
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding IsDone}" Value="True">
+                                    <Setter TargetName="StatusPill" Property="BorderBrush" Value="{DynamicResource BrushStatusSeen}" />
+                                    <Setter TargetName="StatusGlyph" Property="Symbol" Value="CheckmarkCircle16" />
+                                    <Setter TargetName="StatusGlyph" Property="Filled" Value="True" />
+                                    <Setter TargetName="StatusGlyph" Property="Foreground" Value="{DynamicResource BrushStatusSeen}" />
+                                    <Setter TargetName="StatusText" Property="Foreground" Value="{DynamicResource BrushStatusSeen}" />
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding IsDiscarded}" Value="True">
+                                    <Setter TargetName="StatusGlyph" Property="Symbol" Value="DismissCircle16" />
+                                    <Setter TargetName="Card" Property="Opacity" Value="0.6" />
+                                </DataTrigger>
+                                <!-- Mon projet (pris ou assigné) : bord gauche à l'accent -->
+                                <DataTrigger Binding="{Binding IsMine}" Value="True">
+                                    <Setter TargetName="Card" Property="BorderThickness" Value="4,1,1,1" />
+                                    <Setter TargetName="Card" Property="BorderBrush" Value="{DynamicResource BrushAccent}" />
+                                    <Setter TargetName="Card" Property="Padding" Value="11,10,14,10" />
+                                </DataTrigger>
+                                <!-- Survol puis sélection : fond teinté, bouton Démarrer mis en avant -->
+                                <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">
+                                    <Setter TargetName="Card" Property="Background" Value="{DynamicResource BrushBackground}" />
+                                    <Setter TargetName="Card" Property="BorderBrush" Value="{DynamicResource BrushAccent}" />
+                                    <Setter TargetName="StartButton" Property="Appearance" Value="Secondary" />
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">
+                                    <Setter TargetName="Card" Property="Background" Value="{DynamicResource BrushSurfaceRaised}" />
+                                    <Setter TargetName="Card" Property="BorderBrush" Value="{DynamicResource BrushAccent}" />
+                                    <Setter TargetName="StartButton" Property="Appearance" Value="Secondary" />
+                                </DataTrigger>
+                            </DataTemplate.Triggers>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+            </DockPanel>
         </Grid>
 
         <!-- ================================================================ DASHBOARD (plan §Évolution 3.1) -->

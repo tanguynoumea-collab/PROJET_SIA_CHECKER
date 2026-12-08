@@ -177,6 +177,10 @@ def _print_corrections(applied: corrections.Applied, before: rules.Result, after
 
 
 def main(argv: list[str] | None = None) -> int:
+    argv = list(sys.argv[1:] if argv is None else argv)
+    if argv[:1] == ["--roadmap"]:          # roadmap d'intégration (V8) : sia-check --roadmap --reglages <roadmap.json>
+        from .roadmap.pipeline import main as roadmap
+        return roadmap(argv[1:])
     args = _parse(argv)
     logging.basicConfig(level=logging.DEBUG if args.verbose else logging.INFO,
                         format="%(levelname)s %(message)s", stream=sys.stderr)

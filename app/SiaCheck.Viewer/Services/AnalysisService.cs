@@ -43,6 +43,10 @@ public sealed partial class AnalysisService(string enginePath)
     [GeneratedRegex(@"ÉTAPE (\d+)/(\d+) (.+)$")]
     private static partial Regex StepLine();
 
+    /// <summary>Étape de la roadmap d'intégration (« ÉTAPE 4a : lecture d'un échantillon de plans PDF »).</summary>
+    [GeneratedRegex(@"ÉTAPE (\S+) : (.+)$")]
+    private static partial Regex RoadmapStepLine();
+
     public string EnginePath { get; } = enginePath;
 
     /// <summary>
@@ -155,6 +159,13 @@ public sealed partial class AnalysisService(string enginePath)
     public Task<EngineRun> ReponseIaAsync(string generatedDir, CancellationToken ct) =>
         RunAsync(["--reponse-ia", generatedDir], null, ct);
 
+    /// <summary>
+    /// Roadmap d'intégration (V8) : serveur lu en lecture seule (ou caches seuls, <paramref name="cacheOnly"/>), tableau
+    /// et inventaire.json réécrits à côté des réglages. Progression : le libellé de chaque étape.
+    /// </summary>
+    public Task<EngineRun> RoadmapAsync(string settings, bool cacheOnly, IProgress<AnalysisProgress>? progress, CancellationToken ct) =>
+        RunAsync(["--roadmap", "--reglages", settings, .. cacheOnly ? ["--sans-serveur"] : Array.Empty<string>()], progress, ct);
+
     private async Task<EngineRun> RunAsync(IEnumerable<string> args, IProgress<AnalysisProgress>? progress,
                                            CancellationToken ct)
     {
@@ -181,6 +192,8 @@ public sealed partial class AnalysisService(string enginePath)
             if (m.Success)
                 progress?.Report(new AnalysisProgress(int.Parse(m.Groups[1].Value), int.Parse(m.Groups[2].Value),
                                                       m.Groups[3].Value));
+            else if (RoadmapStepLine().Match(e.Data) is { Success: true } r)
+                progress?.Report(new AnalysisProgress(0, 0, $"Étape {r.Groups[1].Value} : {r.Groups[2].Value}"));
         };
         p.OutputDataReceived += (_, _) => { };
         if (!p.Start()) throw new InvalidOperationException($"Impossible de lancer {EnginePath}.");

@@ -1,4 +1,4 @@
-# Construit SIA Check Viewer prêt à copier : app WPF autonome + moteur sia-check embarqué.
+﻿# Construit SIA Check Viewer prêt à copier : app WPF autonome + moteur sia-check embarqué.
 #
 #   powershell -ExecutionPolicy Bypass -File app\build.ps1
 #
@@ -21,12 +21,14 @@ if (Test-Path $dist) { Remove-Item -Recurse -Force $dist }
 #    ifcopenshell est embarqué (V4) : la génération depuis l'IFC (sia-check --generer) lit et triangule la maquette ;
 #    --collect-all prend son module binaire et ses schémas. Les modules de génération sont importés à la demande.
 #    shapely est embarqué pour les preuves de la revue IA et la géométrie de la génération.
-& $py -m pip install -q pyinstaller shapely ifcopenshell
+#    pymupdf est embarqué (V8) : la roadmap d'intégration (sia-check --roadmap) lit les plans PDF.
+& $py -m pip install -q pyinstaller shapely ifcopenshell pymupdf
 & $py -m PyInstaller --noconfirm --clean --name sia-check --console `
     --distpath (Join-Path $work 'dist') --workpath (Join-Path $work 'build') --specpath $work `
     --exclude-module numpy.tests --exclude-module pytest `
     --hidden-import sia_check.preuves --collect-submodules shapely `
     --collect-all ifcopenshell --collect-submodules sia_check.generation `
+    --collect-submodules sia_check.roadmap --collect-all pymupdf `
     --add-data "$(Join-Path $root 'src\sia_check\templates');sia_check\templates" `
     --add-data "$(Join-Path $root 'src\sia_check\data');sia_check\data" `
     --paths (Join-Path $root 'src') (Join-Path $root 'src\sia_check\__main__.py')

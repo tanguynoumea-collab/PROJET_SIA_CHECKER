@@ -239,6 +239,12 @@ internal sealed class FakeShell : IShell
     public void Notify(string message, bool isError = false) => Notes.Add(message);
     public bool ConfirmAnswer { get; set; } = true;
     public Task<bool> ConfirmAsync(string title, string message, string yes, string no) => Task.FromResult(ConfirmAnswer);
+    public List<string> Messages { get; } = [];
+    public Task ShowMessageAsync(string title, string message)
+    {
+        Messages.Add(message);
+        return Task.CompletedTask;
+    }
     public string[]? AskAnswer { get; set; }
     public Task<string[]?> AskAsync(string title, string message, IReadOnlyList<(string Label, string Value)> fields, string ok) =>
         Task.FromResult(AskAnswer);
@@ -552,7 +558,7 @@ public class IdentityCardTests
         Assert.Null(shell.CardShown);
         Assert.Contains(shell.Notes, n => n.Contains("n'est pas dans la base"));
         Assert.Contains(shell.Notes, n => n.Contains("Relire la base"));
-        Assert.Contains(shell.Notes, n => n.Contains("pas d'ID projet"));
+        Assert.Equal(2, shell.Notes.Count(n => n.Contains("n'est pas dans la base")));   // sans ID : cherché par son nom (V8)
     }
 }
 
